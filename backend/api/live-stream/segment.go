@@ -56,8 +56,9 @@ func (api *LiveStreamApi) Segment(w http.ResponseWriter, r *http.Request) {
 
 	log.Printf("Segment Response: %d - %s", resp.StatusCode, resp.Request.URL.String())
 
-	// Set Content-Type header to "application/vnd.apple.mpegurl"
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+	if contentType := resp.Header.Get("Content-Type"); contentType != "" {
+		w.Header().Set("Content-Type", contentType)
+	}
 
 	// Write the response body to the client
 	_, err = io.Copy(w, resp.Body)

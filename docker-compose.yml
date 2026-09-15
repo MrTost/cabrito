@@ -3,7 +3,7 @@ version: '3.9'
 services:
   postgres:
     container_name: "cabrito-postgres"
-    image: postgres
+    image: postgres:18
     restart: always
     shm_size: 128mb
     healthcheck:
@@ -16,7 +16,7 @@ services:
       POSTGRES_USER: cabrito
       POSTGRES_PASSWORD: cabrito
     volumes:
-      - .docker/postgres:/var/lib/postgresql/data
+      - .docker/postgres:/var/lib/postgresql
     ports:
       - "5432:5432"
 

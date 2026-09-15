@@ -1,0 +1,3 @@
+{
+  "database_url": "postgresql://cabrito:CHANGE_ME@localhost:5432/cabrito?sslmode=disable"
+}

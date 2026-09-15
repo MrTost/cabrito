@@ -250,6 +250,58 @@ func (db *Persist) ScanSaveSourceMapping(channel *types.LiveStreamSource, channe
 	return nil
 }
 
+//go:embed sql/import_upsert.sql
+var sqlImportUpsert string
+
+func (db *Persist) ImportUpsert(source *types.LiveStreamSource) error {
+	ctx := context.Background()
+
+	headersJson, err := json.Marshal(source.SourceHeaders)
+	if err != nil {
+		return err
+	}
+
+	queryJson, err := json.Marshal(source.SourceQuery)
+	if err != nil {
+		return err
+	}
+
+	_, err = db.pool.Exec(
+		ctx,
+		sqlImportUpsert,
+		source.SourceId,
+		source.ChannelId,
+		source.ProviderId,
+		source.ChannelName,
+		source.ChannelUrl,
+		source.SourceUrl,
+		source.SourceFile,
+		headersJson,
+		queryJson,
+		source.SourceStreamKey)
+	if err != nil {
+		log.Printf("Error importing the source: %s", err)
+		return err
+	}
+
+	return nil
+}
+
+//go:embed sql/delete_stale_for_provider.sql
+var sqlDeleteStaleForProvider string
+
+func (db *Persist) DeleteStaleForProvider(providerId string, keepSourceIds []string) (int64, error) {
+	ctx := context.Background()
+
+	tag, err := db.pool.Exec(ctx, sqlDeleteStaleForProvider, providerId, keepSourceIds)
+	if err != nil {
+		log.Printf("Error deleting stale sources: %s", err)
+		return 0, err
+	}
+
+	return tag.RowsAffected(), nil
+}
+
 //go:embed sql/scan_end.sql
 var sqlScanEnd string
 

@@ -5,3 +5,4 @@
 /backend/.data
 /backend/webapp/
 /backend/.secret/
+/backend/config.json
