@@ -54,6 +54,7 @@ func (api *LiveStreamApi) Secondary(w http.ResponseWriter, r *http.Request) {
 	// Make a GET request to the HLS endpoint
 	resp, err := client.Do(req)
 	if err != nil {
+		api.health.RecordFailure(sourceId)
 		http.Error(w, "Failed to fetch HLS file", http.StatusInternalServerError)
 		return
 	}
@@ -63,9 +64,12 @@ func (api *LiveStreamApi) Secondary(w http.ResponseWriter, r *http.Request) {
 
 	playlist, err := m3u8.Read(resp.Body)
 	if err != nil {
+		api.health.RecordFailure(sourceId)
 		http.Error(w, "Failed to read HLS file", http.StatusInternalServerError)
 		return
 	}
+
+	api.health.RecordSuccess(sourceId)
 
 	log.Printf("Parsed playlist %v\n", playlist)
 

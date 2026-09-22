@@ -1,5 +1,8 @@
 # Cabrito
 
+http://cabrito.ca.devknows.com:8080/api/live/playlist.m3u8
+http://cabrito.ca.devknows.com:8080/api/live/xmltv.xml
+
 ## Install
 1. Install Postgres
 2. Install Atlas Go

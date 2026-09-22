@@ -13,6 +13,12 @@ import (
 	"net/url"
 )
 
+// redundantStreamBandwidth is used for every synthesized single-rendition
+// source of a channel, so they share identical STREAM-INF attributes and
+// AVPlayer treats them as redundant failover candidates for the same
+// rendition rather than an ABR quality ladder.
+const redundantStreamBandwidth = 2000000
+
 func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 	log.Printf("")
 
@@ -50,6 +56,11 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 	client := &http.Client{}
 
 	for _, source := range sources {
+		if api.health.IsDown(source.SourceId) {
+			log.Printf("Skipping known-down source: %s", source.SourceId)
+			continue
+		}
+
 		masterUrl, err := url.JoinPath(source.SourceUrl, source.SourceFile)
 		if err != nil {
 			log.Println("Error creating master url", err)
@@ -70,6 +81,7 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 		resp, err := client.Do(req)
 		if err != nil {
 			log.Println("Failed to fetch HLS file", err)
+			api.health.RecordFailure(source.SourceId)
 			continue
 		}
 		defer resp.Body.Close()
@@ -79,8 +91,11 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 		playlist, err := m3u8.Read(resp.Body)
 		if err != nil {
 			log.Println("Failed to read HLS file", err)
+			api.health.RecordFailure(source.SourceId)
 			continue
 		}
+
+		api.health.RecordSuccess(source.SourceId)
 
 		log.Println("Is playlist master: ", playlist.IsMaster())
 
@@ -107,7 +122,11 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 
-			item := &m3u8.PlaylistItem{URI: playlistUrl}
+			// A fixed, shared bandwidth across every single-rendition source
+			// for this channel - so AVPlayer treats them as redundant
+			// failover candidates for the same rendition rather than an ABR
+			// quality ladder (per Apple's HLS Authoring Spec).
+			item := &m3u8.PlaylistItem{URI: playlistUrl, Bandwidth: redundantStreamBandwidth}
 
 			masterPlaylist.AppendItem(item)
 		}

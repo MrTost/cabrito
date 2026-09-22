@@ -99,6 +99,26 @@ Backend-only deploy (frontend still parked) via git-push-to-deploy:
 - Verified end-to-end: service active, 13 migrations applied automatically on boot (via the existing
   `database.RunMigration()`/Atlas SDK path — Atlas CLI now present on that box), API responding both
   locally and externally on port 8080.
+- **Two real bugs found and fixed during the first live redeploy** (both root-caused and fixed
+  2026-09-14/15):
+  1. The `config.json`-untracking fix (above) landed in a commit deployed *after* the box's first-ever
+     checkout — since that first checkout had genuinely tracked `config.json` into the bare repo's index,
+     the next `checkout -f` correctly-but-unhelpfully deleted it (checkout removes a file that's gone from
+     the target tree, even though from the outside it looks like "just an untracked file that should be
+     left alone" — it isn't, once it's ever been checked out tracked). Recreated it manually; no code
+     change needed, just something to know if `config.json` (or anything else) ever goes through the same
+     tracked→untracked transition again on an already-deployed box.
+  2. `cabrito.path`'s `Unit=cabrito.service` triggered a plain `systemctl start`, which is a no-op when
+     the service is already running — so a redeploy rebuilt the binary but silently kept the *old process*
+     running. Fixed by pointing the path unit at a small oneshot wrapper, `cabrito-restart.service`
+     (`ExecStart=systemctl restart cabrito.service`), which actually forces the restart. Both unit files
+     updated on the box (root, one more one-time step).
+- First real import validated (see Phase 2 below): 8 channels from `iptv-org/iptv`'s Brazil playlist,
+  full proxy chain confirmed working end-to-end (master → variant → a real 2.4MB `.ts` segment fetched
+  through the proxy with the correct passed-through `video/MP2T` content type).
+- **Confirmed working live in UHF on Apple TV (2026-09-15)** — the actual original goal. Playback
+  works; user noted the two known gaps below (both already tracked, not new findings): imported
+  channels show as "Uncategorized", and the EPG has no programme info.
 
 ## Phase 2 — Generic playlist ingestion
 
@@ -133,13 +153,44 @@ Backend-only deploy (frontend still parked) via git-push-to-deploy:
 
 ## Phase 3 — Multi-source failover
 
-- [ ] Source health tracking: record failures from `segment.go`/`secondary.go`
-      fetches, background probe of flagged sources, clear on recovery.
-- [ ] `master.go`: exclude sources flagged down (past a grace threshold) when
-      building the master playlist for new sessions.
-- [ ] Normalize `BANDWIDTH`/`RESOLUTION` attributes across a channel's redundant
-      sources so AVPlayer treats them as failover candidates rather than an ABR
-      ladder (per Apple's HLS Authoring Spec redundant-streams guidance).
+- [x] Source health tracking (`backend/health/health.go`, new package): a small
+      in-memory `Tracker` keyed by `sourceId` — `RecordFailure` starts a failure
+      streak (idempotent — repeated failures don't reset the streak's start
+      time), `RecordSuccess` clears it, `IsDown` reports true once a streak has
+      lasted past `GracePeriod` (2 minutes — a single blip doesn't pull a source
+      out of rotation). In-memory and per-process by design: state resets on
+      restart, which is fine since a freshly restarted process just re-learns
+      health quickly, and this app is single-instance.
+      `master.go`, `secondary.go`, and `segment.go` all record failures/successes
+      from their existing upstream fetches — no new network calls added on the
+      live playback path, just observing what was already happening.
+      `LiveStreamApi` runs a background goroutine (30s tick) that re-probes only
+      sources currently flagged down (not the whole catalog) and clears them on
+      recovery — this is what lets a source come back on its own without
+      needing a viewer to stumble into it.
+      Unit tested (`backend/health/health_test.go`) using a shrinkable
+      `GracePeriod` var instead of sleeping for real minutes.
+- [x] `master.go`: checks `IsDown` before attempting a source's fetch at all and
+      skips it — keeps a known-dead source out of the master playlist for new
+      sessions without wasting a request on it every time.
+- [x] Redundant-stream bandwidth normalization: sources whose upstream isn't
+      itself a master playlist (the common case for a single-rendition feed)
+      previously got synthesized into a `PlaylistItem` with `BANDWIDTH=0` — an
+      AVPlayer-visible bug, not just a style nit. These now share a fixed
+      `redundantStreamBandwidth` (2 Mbps) across every such source for a
+      channel, so AVPlayer treats them as interchangeable failover candidates
+      per Apple's HLS Authoring Spec, instead of a bogus/degenerate quality
+      ladder. Sources whose upstream *is* already a master (has its own real
+      bandwidth/codecs/resolution) are left untouched — only the previously-
+      broken synthesized case is touched, deliberately not attempting to
+      reconcile ABR ladders across different sources.
+      Validated end-to-end (real Postgres 18, one real working source + one
+      deliberately unreachable source on the same channel, shrunk `GracePeriod`
+      for the test run): first request attempts both and fails the bad one
+      (pre-existing behavior); confirmed via logs that the *second* request
+      skips the bad source pre-flight ("Skipping known-down source") instead of
+      re-attempting it; confirmed the good source's synthesized entry shows
+      `BANDWIDTH=2000000`.
 
 ## Later / not committed
 

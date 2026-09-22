@@ -49,12 +49,19 @@ func (api *LiveStreamApi) Segment(w http.ResponseWriter, r *http.Request) {
 	// Make a GET request to the HLS endpoint
 	resp, err := client.Do(req)
 	if err != nil {
+		api.health.RecordFailure(sourceId)
 		http.Error(w, "Failed to fetch HLS file", http.StatusInternalServerError)
 		return
 	}
 	defer resp.Body.Close()
 
 	log.Printf("Segment Response: %d - %s", resp.StatusCode, resp.Request.URL.String())
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		api.health.RecordFailure(sourceId)
+	} else {
+		api.health.RecordSuccess(sourceId)
+	}
 
 	if contentType := resp.Header.Get("Content-Type"); contentType != "" {
 		w.Header().Set("Content-Type", contentType)
