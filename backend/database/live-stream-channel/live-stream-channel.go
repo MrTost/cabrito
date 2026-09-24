@@ -169,10 +169,10 @@ func (db *Persist) Get(channelId string) (types.LiveStreamChannel, error) {
 //go:embed sql/list.sql
 var sqlList string
 
-func (db *Persist) List(search string) ([]types.LiveStreamChannel, error) {
+func (db *Persist) List(search string, limit int) ([]types.LiveStreamChannel, error) {
 	ctx := context.Background()
 
-	rows, err := db.pool.Query(ctx, sqlList, search)
+	rows, err := db.pool.Query(ctx, sqlList, search, limit)
 	if err != nil {
 		return nil, err
 	}

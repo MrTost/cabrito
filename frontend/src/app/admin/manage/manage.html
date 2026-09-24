@@ -1,0 +1,19 @@
+<h1 class="visually-hidden">Manage channels and sources</h1>
+
+<div class="workspace">
+  <app-channel-panel
+    class="area-channels"
+    [selectedId]="selectedChannel()?.channelId ?? null"
+    (selected)="select($event)"
+    (saved)="onChannelSaved($event)"
+  />
+  <app-player-panel class="area-player" [source]="playing()" (stop)="playing.set(null)" />
+  <app-source-panel
+    class="area-sources"
+    [channel]="selectedChannel()"
+    [playingId]="playing()?.sourceId ?? null"
+    (play)="togglePlay($event)"
+    (removed)="onSourceRemoved($event)"
+  />
+  <app-log-panel class="area-log" />
+</div>

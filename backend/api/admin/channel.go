@@ -5,15 +5,27 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 )
 
-// ListChannels handles GET /api/admin/channels?search=
+// ListChannels handles GET /api/admin/channels?search=&limit= (limit 0 or
+// omitted returns every match)
 func (api *AdminApi) ListChannels(w http.ResponseWriter, r *http.Request) {
 	search := r.URL.Query().Get("search")
 
-	channels, err := api.db.LiveStreamChannel.List(search)
+	limit := 0
+	if value := r.URL.Query().Get("limit"); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 0 {
+			http.Error(w, "limit must be a non-negative integer", http.StatusBadRequest)
+			return
+		}
+		limit = parsed
+	}
+
+	channels, err := api.db.LiveStreamChannel.List(search, limit)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

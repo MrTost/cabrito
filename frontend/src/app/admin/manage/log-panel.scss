@@ -1,0 +1,49 @@
+:host {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 0.35rem;
+  border-radius: 50%;
+  background: #b45309;
+  vertical-align: middle;
+
+  &.on {
+    background: #1a7f37;
+  }
+}
+
+.log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.5rem 0.75rem;
+  background: #111827;
+  color: #e5e7eb;
+  border-radius: 0 0 8px 8px;
+  font-size: 0.75rem;
+  line-height: 1.45;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+}
+
+.line {
+  white-space: pre-wrap;
+  word-break: break-all;
+
+  &.error {
+    color: #fca5a5;
+  }
+
+  &.placeholder {
+    color: #9ca3af;
+  }
+}

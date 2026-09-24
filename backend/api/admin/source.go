@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
+	"path"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -60,6 +62,8 @@ func (api *AdminApi) CreateSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	fillStreamUrl(&source)
+
 	if source.SourceId == "" {
 		source.SourceId = hashSourceId(source.ProviderId, firstNonEmpty(source.SourceUrl, source.ChannelUrl))
 	}
@@ -79,7 +83,7 @@ func (api *AdminApi) CreateSource(w http.ResponseWriter, r *http.Request) {
 	if err := api.db.LiveStreamSource.Insert(&source); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			http.Error(w, "source already exists", http.StatusConflict)
+			http.Error(w, "this provider already has a source with that stream URL", http.StatusConflict)
 			return
 		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -107,6 +111,7 @@ func (api *AdminApi) UpdateSource(w http.ResponseWriter, r *http.Request) {
 	}
 
 	source.SourceId = sourceId
+	fillStreamUrl(&source)
 
 	if source.ChannelId != "" {
 		exists, err := api.db.LiveStreamChannel.Exists(source.ChannelId)
@@ -146,6 +151,23 @@ func (api *AdminApi) DeleteSource(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// fillStreamUrl splits a direct stream URL in channelUrl into sourceUrl (base)
+// and sourceFile when neither was given, the same way the playlist import
+// does, so manually added sources are playable.
+func fillStreamUrl(source *types.LiveStreamSourceDto) {
+	if source.SourceUrl != "" || source.SourceFile != "" {
+		return
+	}
+
+	parsedURL, err := url.Parse(source.ChannelUrl)
+	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {
+		return
+	}
+
+	source.SourceUrl = parsedURL.Scheme + "://" + parsedURL.Host + path.Dir(parsedURL.Path) + "/"
+	source.SourceFile = path.Base(parsedURL.Path)
 }
 
 func hashSourceId(providerId, streamUrl string) string {

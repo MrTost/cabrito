@@ -1,0 +1,129 @@
+<section class="panel">
+  <header class="panel-header">
+    <h2>
+      Sources
+      @if (channel(); as channel) {
+        <span class="muted">· {{ channel.customName || channel.channelName }}</span>
+      }
+    </h2>
+    @if (channel()) {
+      <button type="button" class="btn btn-small btn-primary" (click)="startAdd()">+ Add</button>
+    }
+  </header>
+
+  <div class="panel-body">
+    @if (!channel()) {
+      <p class="muted empty">Select a channel to see its sources.</p>
+    } @else {
+      @if (editingId() !== null) {
+        <form class="inline-form" novalidate (submit)="save($event)">
+          <h3>{{ editingId() ? 'Edit source' : 'New source' }}</h3>
+
+          @if (formError()) {
+            <p class="alert alert-error">{{ formError() }}</p>
+          }
+
+          <div class="inline-grid">
+            <label class="field">
+              <span>Provider *</span>
+              <input [formField]="sourceForm.providerId" placeholder="provider-id" />
+              @if (sourceForm.providerId().touched() && sourceForm.providerId().invalid()) {
+                <small class="field-error">{{ sourceForm.providerId().errors()[0].message }}</small>
+              }
+            </label>
+            <label class="field">
+              <span>Resolution</span>
+              <input [formField]="sourceForm.resolution" placeholder="1080p, 720p…" />
+            </label>
+            <label class="field full">
+              <span>Stream URL *</span>
+              <input [formField]="sourceForm.channelUrl" placeholder="https://provider.example/live/channel.m3u8" />
+              @if (sourceForm.channelUrl().touched() && sourceForm.channelUrl().invalid()) {
+                <small class="field-error">{{ sourceForm.channelUrl().errors()[0].message }}</small>
+              }
+              <small class="hint">A direct .m3u8 link is split into base URL and file automatically when those are blank.</small>
+            </label>
+
+            @if (showMore()) {
+              <label class="field">
+                <span>Name at provider</span>
+                <input [formField]="sourceForm.channelName" />
+              </label>
+              <label class="field">
+                <span>Channel number</span>
+                <input [formField]="sourceForm.channelNum" />
+              </label>
+              <label class="field full">
+                <span>Base URL</span>
+                <input [formField]="sourceForm.sourceUrl" placeholder="https://cdn.example/live/" />
+              </label>
+              <label class="field">
+                <span>File</span>
+                <input [formField]="sourceForm.sourceFile" placeholder="index.m3u8" />
+              </label>
+              <label class="field">
+                <span>Channel ID</span>
+                <input [formField]="sourceForm.channelId" />
+                <small class="hint">Change to move this source to another channel.</small>
+              </label>
+            }
+          </div>
+
+          <div class="inline-actions">
+            <button type="submit" class="btn btn-small btn-primary" [disabled]="saving()">
+              {{ saving() ? 'Saving…' : editingId() ? 'Save' : 'Create' }}
+            </button>
+            <button type="button" class="btn btn-small" (click)="cancelEdit()">Cancel</button>
+            <button type="button" class="link-button" (click)="showMore.set(!showMore())">
+              {{ showMore() ? 'Fewer fields' : 'More fields' }}
+            </button>
+          </div>
+        </form>
+      }
+
+      @if (error()) {
+        <p class="alert alert-error">{{ error() }}</p>
+      }
+
+      @if (loading() && sources().length === 0) {
+        <p class="muted empty">Loading…</p>
+      } @else {
+        <ul class="rows" aria-label="Sources">
+          @for (source of sources(); track source.sourceId) {
+            <li class="row" [class.selected]="source.sourceId === playingId()">
+              <button
+                type="button"
+                class="play-button"
+                [class.playing]="source.sourceId === playingId()"
+                [disabled]="!isPlayable(source)"
+                [title]="!isPlayable(source) ? 'No stream URL to play' : source.sourceId === playingId() ? 'Stop' : 'Play in the player'"
+                [attr.aria-label]="(source.sourceId === playingId() ? 'Stop ' : 'Play ') + source.providerId"
+                (click)="play.emit(source)"
+              >
+                {{ source.sourceId === playingId() ? '■' : '▶' }}
+              </button>
+              <span class="main">
+                <span class="name">
+                  {{ source.providerId }}
+                  @if (source.resolution) {
+                    <span class="badge badge-muted">{{ source.resolution }}</span>
+                  }
+                </span>
+                <span class="meta mono" [title]="source.channelUrl">{{ source.channelUrl }}</span>
+              </span>
+              @if (source.scanStatus && source.scanStatus !== 'COMPLETED') {
+                <span class="badge badge-closed" [title]="source.scanStatus">scan error</span>
+              }
+              <span class="row-actions">
+                <button type="button" class="btn btn-small" (click)="startEdit(source)">Edit</button>
+                <app-confirm-button (confirmed)="delete(source)" />
+              </span>
+            </li>
+          } @empty {
+            <li class="muted empty">This channel has no sources yet.</li>
+          }
+        </ul>
+      }
+    }
+  </div>
+</section>

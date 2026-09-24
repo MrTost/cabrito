@@ -36,6 +36,7 @@ func Create(db *database.Persist) *http.ServeMux {
 	mux.HandleFunc("GET /api/admin/sources/{sourceId}", apiAdmin.GetSource)
 	mux.HandleFunc("PUT /api/admin/sources/{sourceId}", apiAdmin.UpdateSource)
 	mux.HandleFunc("DELETE /api/admin/sources/{sourceId}", apiAdmin.DeleteSource)
+	mux.HandleFunc("GET /api/admin/logs", apiAdmin.StreamLogs)
 
 	apiLiveStream := live_stream.Create(db)
 	mux.HandleFunc("GET /api/live/stream/source", apiLiveStream.SearchSource)

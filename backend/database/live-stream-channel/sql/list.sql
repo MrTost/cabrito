@@ -13,4 +13,5 @@ from cabrito.live_stream_channel ch
 where ($1 = ''
        or ch.channel_id ilike '%' || $1 || '%'
        or ch.channel_name ilike '%' || $1 || '%')
-order by ch.channel_id
+order by lower(ch.channel_name), ch.channel_id
+limit nullif($2::int, 0)

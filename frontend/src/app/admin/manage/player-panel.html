@@ -1,0 +1,47 @@
+<section class="panel">
+  <header class="panel-header">
+    <h2>
+      Player
+      @if (source(); as source) {
+        <span class="muted">· {{ source.providerId }}</span>
+      }
+    </h2>
+    @switch (status()) {
+      @case ('loading') {
+        <span class="badge badge-muted" role="status">loading…</span>
+      }
+      @case ('playing') {
+        <span class="badge badge-open" role="status">live</span>
+      }
+      @case ('error') {
+        <span class="badge badge-closed" role="status">error</span>
+      }
+    }
+    @if (source()) {
+      <a class="btn btn-small" [href]="streamUrl()" target="_blank" rel="noopener">Open .m3u8</a>
+      <button type="button" class="btn btn-small" (click)="stop.emit()">Stop</button>
+    }
+  </header>
+
+  <div class="stage">
+    <video
+      #video
+      controls
+      playsinline
+      aria-label="Stream preview"
+      (playing)="onPlaying()"
+      (waiting)="onWaiting()"
+      (error)="onVideoError()"
+    ></video>
+
+    @if (!source()) {
+      <p class="overlay">Press ▶ on a source to play it here.</p>
+    } @else if (status() === 'error') {
+      <p class="overlay error" role="alert">{{ message() }}</p>
+    }
+
+    @if (renditions() && status() !== 'error') {
+      <span class="renditions">{{ renditions() }}</span>
+    }
+  </div>
+</section>

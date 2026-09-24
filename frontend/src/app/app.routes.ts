@@ -13,7 +13,12 @@ export const routes: Routes = [
     path: 'admin',
     component: Admin,
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'channels' },
+      { path: '', pathMatch: 'full', redirectTo: 'manage' },
+      {
+        path: 'manage',
+        loadComponent: () => import('./admin/manage/manage').then((m) => m.Manage),
+        title: 'Manage · Cabrito Admin'
+      },
       { path: 'channels', component: ChannelList, title: 'Channels · Cabrito Admin' },
       { path: 'channels/new', component: ChannelForm, title: 'New Channel · Cabrito Admin' },
       { path: 'channels/:channelId', component: ChannelDetail, title: 'Channel · Cabrito Admin' },

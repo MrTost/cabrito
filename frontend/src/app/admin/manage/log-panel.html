@@ -1,0 +1,36 @@
+<section class="panel">
+  <header class="panel-header">
+    <h2>
+      Server log
+      <span
+        class="dot"
+        [class.on]="connected()"
+        role="img"
+        [attr.aria-label]="connected() ? 'Connected' : 'Disconnected, retrying'"
+        [title]="connected() ? 'Connected' : 'Disconnected, retrying'"
+      ></span>
+    </h2>
+    <input
+      type="search"
+      class="panel-search"
+      placeholder="Filter…"
+      aria-label="Filter log lines"
+      [value]="filter()"
+      (input)="onFilter($event)"
+    />
+    <button type="button" class="btn btn-small" [attr.aria-pressed]="paused()" (click)="togglePause()">
+      {{ paused() ? 'Resume' + (pending() ? ' (' + pending() + ')' : '') : 'Pause' }}
+    </button>
+    <button type="button" class="btn btn-small" (click)="clear()">Clear</button>
+  </header>
+
+  <div #scroller class="log mono" tabindex="0" role="log" aria-label="Server log lines" (scroll)="onScroll()">
+    @for (line of visibleLines(); track line.id) {
+      <div [class]="lineClass(line)">{{ line.text }}</div>
+    } @empty {
+      <div class="line placeholder">
+        {{ filter() ? 'No lines match the filter.' : connected() ? 'Waiting for log lines…' : 'Connecting…' }}
+      </div>
+    }
+  </div>
+</section>

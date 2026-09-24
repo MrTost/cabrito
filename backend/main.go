@@ -3,14 +3,19 @@ package main
 import (
 	"cabrito/api"
 	"cabrito/database"
+	"cabrito/logstream"
 	"embed"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 )
 
 func main() {
+	log.SetOutput(io.MultiWriter(os.Stderr, logstream.Default))
+
 	log.Println("Cabrito Server initiating")
 
 	database.RunMigration()

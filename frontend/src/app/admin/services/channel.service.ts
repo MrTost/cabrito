@@ -9,8 +9,14 @@ export class ChannelService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = '/api/admin/channels';
 
-  list(search: string): Observable<LiveStreamChannel[]> {
-    const params = search ? new HttpParams().set('search', search) : new HttpParams();
+  list(search: string, limit?: number): Observable<LiveStreamChannel[]> {
+    let params = new HttpParams();
+    if (search) {
+      params = params.set('search', search);
+    }
+    if (limit) {
+      params = params.set('limit', limit);
+    }
     return this.http.get<LiveStreamChannel[]>(this.baseUrl, { params });
   }
 

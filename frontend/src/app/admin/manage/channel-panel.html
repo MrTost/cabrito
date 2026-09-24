@@ -1,0 +1,138 @@
+<section class="panel">
+  <header class="panel-header">
+    <h2>Channels</h2>
+    <input
+      type="search"
+      class="panel-search"
+      placeholder="Search by name or id…"
+      aria-label="Search channels"
+      [value]="search()"
+      (input)="onSearch($event)"
+    />
+    <button type="button" class="btn btn-small btn-primary" (click)="startAdd()">+ Add</button>
+  </header>
+
+  <div class="panel-body">
+    @if (editingId() !== null) {
+      <form class="inline-form" novalidate (submit)="save($event)">
+        <h3>{{ editingId() ? 'Edit channel' : 'New channel' }}</h3>
+
+        @if (formError()) {
+          <p class="alert alert-error">{{ formError() }}</p>
+        }
+
+        <div class="inline-grid">
+          <label class="field">
+            <span>Name *</span>
+            <input [formField]="channelForm.channelName" placeholder="Channel name" />
+            @if (channelForm.channelName().touched() && channelForm.channelName().invalid()) {
+              <small class="field-error">{{ channelForm.channelName().errors()[0].message }}</small>
+            }
+          </label>
+          <label class="field">
+            <span>ID</span>
+            <input [formField]="channelForm.channelId" [placeholder]="editingId() ? '' : 'generated from the name'" />
+          </label>
+          <label class="field">
+            <span>Country (ISO 2)</span>
+            <input [formField]="channelForm.countryId" placeholder="BR" />
+            @if (channelForm.countryId().touched() && channelForm.countryId().invalid()) {
+              <small class="field-error">{{ channelForm.countryId().errors()[0].message }}</small>
+            }
+          </label>
+          <label class="field">
+            <span>Logo URL</span>
+            <input [formField]="channelForm.logoUrl" placeholder="https://…" />
+          </label>
+
+          @if (showMore()) {
+            <label class="field">
+              <span>Alternative name</span>
+              <input [formField]="channelForm.channelNameAlt" />
+            </label>
+            <label class="field">
+              <span>Custom name</span>
+              <input [formField]="channelForm.customName" />
+            </label>
+            <label class="field">
+              <span>City</span>
+              <input [formField]="channelForm.city" />
+            </label>
+            <label class="field">
+              <span>Subdivision</span>
+              <input [formField]="channelForm.subdivision" />
+            </label>
+            <label class="field">
+              <span>Launched</span>
+              <input [formField]="channelForm.launched" placeholder="1995-06-01" />
+            </label>
+            <label class="field">
+              <span>Closed</span>
+              <input [formField]="channelForm.closed" placeholder="blank = active" />
+            </label>
+            <label class="field full">
+              <span>Replaced by</span>
+              <input [formField]="channelForm.replacedBy" placeholder="channel id of the replacement" />
+            </label>
+          }
+        </div>
+
+        <div class="inline-actions">
+          <button type="submit" class="btn btn-small btn-primary" [disabled]="saving()">
+            {{ saving() ? 'Saving…' : editingId() ? 'Save' : 'Create' }}
+          </button>
+          <button type="button" class="btn btn-small" (click)="cancelEdit()">Cancel</button>
+          <button type="button" class="link-button" (click)="showMore.set(!showMore())">
+            {{ showMore() ? 'Fewer fields' : 'More fields' }}
+          </button>
+        </div>
+      </form>
+    }
+
+    @if (error()) {
+      <p class="alert alert-error">{{ error() }}</p>
+    }
+
+    @if (loading() && channels().length === 0) {
+      <p class="muted empty">Loading…</p>
+    } @else {
+      <ul class="rows" aria-label="Channels">
+        @for (channel of channels(); track channel.channelId) {
+          <li class="row" [class.selected]="channel.channelId === selectedId()" (click)="select(channel)">
+            <button
+              type="button"
+              class="row-select"
+              [attr.aria-current]="channel.channelId === selectedId() ? 'true' : null"
+              (click)="select(channel); $event.stopPropagation()"
+            >
+              <span class="logo">
+                @if (channel.logoUrl) {
+                  <img [src]="channel.logoUrl" alt="" loading="lazy" (error)="hideBrokenLogo($event)" />
+                }
+              </span>
+              <span class="main">
+                <span class="name">{{ channel.customName || channel.channelName }}</span>
+                <span class="meta mono">{{ channel.channelId }}{{ channel.countryId ? ' · ' + channel.countryId : '' }}</span>
+              </span>
+            </button>
+            @if (isClosed(channel)) {
+              <span class="badge badge-closed">closed</span>
+            }
+            <span class="row-actions">
+              <button type="button" class="btn btn-small" (click)="startEdit(channel, $event)">Edit</button>
+              <app-confirm-button (confirmed)="delete(channel)" />
+            </span>
+          </li>
+        } @empty {
+          <li class="muted empty">
+            {{ search() ? 'No channels match "' + search() + '".' : 'No channels yet. Add one to get started.' }}
+          </li>
+        }
+      </ul>
+
+      @if (hasMore()) {
+        <p class="muted more">Showing the first {{ channels().length }} channels. Search to narrow it down.</p>
+      }
+    }
+  </div>
+</section>

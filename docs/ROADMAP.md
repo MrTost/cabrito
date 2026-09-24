@@ -53,6 +53,15 @@ no branches.
       the `ariga.io/atlas`/`atlas-go-sdk` major version jump used directly in
       `database/migration.go`, and `go.mod`'s `go` directive (1.22 → 1.26). Verified
       it still builds, vets clean, and round-trips real queries against Postgres 18.
+      (Atlas has since been removed entirely — see below.)
+- [x] Removed Atlas (2026-09-23): the backend wouldn't start on machines without the
+      Atlas CLI on PATH. `database/migration.go` is now a small built-in runner on pgx
+      that applies the same `database/migrations/*.sql` files in filename order, one
+      transaction per file, under a Postgres advisory lock, tracking them in
+      `public.schema_migrations`. On first boot it imports the versions Atlas already
+      recorded in `atlas_schema_revisions`, so existing databases don't re-run anything.
+      `atlas.sum` and the `atlas-go-sdk` dependency are gone. Verified on the existing
+      local DB (14 imported, 0 applied) and on a fresh DB (14 applied, then 0 on restart).
 - [x] Frontend: `npm update` brought everything to the newest version allowed by the
       existing `package.json` ranges (nothing left to bump without changing the
       ranges themselves — see below).
@@ -85,8 +94,9 @@ Backend-only deploy (frontend still parked) via git-push-to-deploy:
 - `cabrito.path` (systemd) watches that binary path and restarts `cabrito.service` automatically on
   every deploy — the unprivileged `cabrito` OS account never needs permission to restart a system unit
   itself. Both units run as `User=cabrito`, installed at `/etc/systemd/system/`.
-- The `cabrito` account has no `sudo` at all. Go 1.27.1 and the Atlas CLI are installed in user space
-  (`~/go-toolchain/bin`, on PATH via `.profile`/`.bashrc`) — no root needed for those. `git`, the Postgres
+- The `cabrito` account has no `sudo` at all. Go 1.27.1 is installed in user space
+  (`~/go-toolchain/bin`, on PATH via `.profile`/`.bashrc`) — no root needed for it. (The Atlas CLI was
+  also installed there, but the app no longer uses it since 2026-09-23 and it can be removed.) `git`, the Postgres
   role/database, and the systemd units needed root, done once by the user directly.
 - Postgres 17 (already running natively on that box, not something we manage) has a `cabrito` role/database
   created for the app; credentials live only in `backend/config.json` on that box.
@@ -98,7 +108,8 @@ Backend-only deploy (frontend still parked) via git-push-to-deploy:
   (dev DB URL) over the QA box's real one. Commit that fix before the next QA deploy.
 - Verified end-to-end: service active, 13 migrations applied automatically on boot (via the existing
   `database.RunMigration()`/Atlas SDK path — Atlas CLI now present on that box), API responding both
-  locally and externally on port 8080.
+  locally and externally on port 8080. (Migrations now use the built-in runner instead of Atlas; on its
+  first boot there it will import the box's existing Atlas revisions rather than re-run them.)
 - **Two real bugs found and fixed during the first live redeploy** (both root-caused and fixed
   2026-09-14/15):
   1. The `config.json`-untracking fix (above) landed in a commit deployed *after* the box's first-ever

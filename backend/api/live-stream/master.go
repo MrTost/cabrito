@@ -56,7 +56,9 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 	client := &http.Client{}
 
 	for _, source := range sources {
-		if api.health.IsDown(source.SourceId) {
+		// An explicitly requested source is always tried, so it can be previewed
+		// even while the health tracker has it flagged down.
+		if sourceId == "" && api.health.IsDown(source.SourceId) {
 			log.Printf("Skipping known-down source: %s", source.SourceId)
 			continue
 		}
@@ -131,6 +133,13 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 			masterPlaylist.AppendItem(item)
 		}
 
+	}
+
+	// A single requested source (the admin preview) gets a real error instead of
+	// an empty playlist, so the player can report it rather than spin forever.
+	if sourceId != "" && len(masterPlaylist.Items) == 0 {
+		http.Error(w, "Source did not return a playable playlist; see the server log", http.StatusBadGateway)
+		return
 	}
 
 	// Set Content-Type header to "application/vnd.apple.mpegurl"

@@ -1,0 +1,29 @@
+:host {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.play-button {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid var(--primary);
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 0.8rem;
+  cursor: pointer;
+
+  &:hover:not(:disabled),
+  &.playing {
+    background: var(--primary);
+    color: #fff;
+  }
+
+  &:disabled {
+    border-color: var(--border);
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+}
