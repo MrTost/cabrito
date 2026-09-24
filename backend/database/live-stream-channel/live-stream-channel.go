@@ -141,3 +141,112 @@ func (db *Persist) UpsertMinimal(channelId, channelName, logoUrl string) error {
 
 	return err
 }
+
+//go:embed sql/get.sql
+var sqlGet string
+
+func (db *Persist) Get(channelId string) (types.LiveStreamChannel, error) {
+	ctx := context.Background()
+
+	var channel types.LiveStreamChannel
+
+	err := db.pool.QueryRow(ctx, sqlGet, channelId).Scan(
+		&channel.ChannelId,
+		&channel.ChannelName,
+		&channel.ChannelNameAlt,
+		&channel.CountryId,
+		&channel.City,
+		&channel.Subdivision,
+		&channel.Launched,
+		&channel.Closed,
+		&channel.ReplacedBy,
+		&channel.CustomName,
+		&channel.LogoUrl)
+
+	return channel, err
+}
+
+//go:embed sql/list.sql
+var sqlList string
+
+func (db *Persist) List(search string) ([]types.LiveStreamChannel, error) {
+	ctx := context.Background()
+
+	rows, err := db.pool.Query(ctx, sqlList, search)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var channels []types.LiveStreamChannel
+
+	for rows.Next() {
+		var channel types.LiveStreamChannel
+
+		if err := rows.Scan(
+			&channel.ChannelId,
+			&channel.ChannelName,
+			&channel.ChannelNameAlt,
+			&channel.CountryId,
+			&channel.City,
+			&channel.Subdivision,
+			&channel.Launched,
+			&channel.Closed,
+			&channel.ReplacedBy,
+			&channel.CustomName,
+			&channel.LogoUrl); err != nil {
+			return nil, err
+		}
+
+		channels = append(channels, channel)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return channels, nil
+}
+
+//go:embed sql/saveFull.sql
+var sqlSaveFull string
+
+func (db *Persist) SaveFull(channel *types.LiveStreamChannel) error {
+	ctx := context.Background()
+
+	_, err := db.pool.Exec(
+		ctx,
+		sqlSaveFull,
+		channel.ChannelId,
+		channel.ChannelName,
+		channel.ChannelNameAlt,
+		channel.CountryId,
+		channel.City,
+		channel.Subdivision,
+		channel.Launched,
+		channel.Closed,
+		channel.ReplacedBy,
+		channel.CustomName,
+		channel.LogoUrl)
+	if err != nil {
+		log.Printf("Error saving the channel: %s", err)
+		return err
+	}
+
+	return nil
+}
+
+//go:embed sql/delete.sql
+var sqlDelete string
+
+func (db *Persist) Delete(channelId string) (bool, error) {
+	ctx := context.Background()
+
+	tag, err := db.pool.Exec(ctx, sqlDelete, channelId)
+	if err != nil {
+		log.Printf("Error deleting the channel: %s", err)
+		return false, err
+	}
+
+	return tag.RowsAffected() > 0, nil
+}

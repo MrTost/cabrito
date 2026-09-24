@@ -47,8 +47,17 @@ func hostWebapp(mux *http.ServeMux) {
 	mux.Handle("/data/", http.StripPrefix("/data/", http.FileServer(http.Dir(".data"))))
 	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(webApp))))
 
-	// Serve /app requests
+	webAppServer := http.StripPrefix("/app/", http.FileServer(http.FS(webApp)))
+
+	// Serve /app requests: static files when they exist, index.html otherwise
 	mux.HandleFunc("/app/{anything...}", func(w http.ResponseWriter, r *http.Request) {
+		if file := r.PathValue("anything"); file != "" && file != "index.html" {
+			if info, err := fs.Stat(webApp, file); err == nil && !info.IsDir() {
+				webAppServer.ServeHTTP(w, r)
+				return
+			}
+		}
+
 		w.Header().Set("Content-Type", "text/html")
 		_, err := w.Write(indexContent)
 

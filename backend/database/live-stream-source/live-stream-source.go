@@ -319,3 +319,165 @@ func (db *Persist) ScanEnd(providerId string) error {
 
 	return nil
 }
+
+//go:embed sql/getDto.sql
+var sqlGetDto string
+
+func (db *Persist) GetDto(sourceId string) (types.LiveStreamSourceDto, error) {
+	ctx := context.Background()
+
+	var source types.LiveStreamSourceDto
+
+	err := db.pool.QueryRow(ctx, sqlGetDto, sourceId).Scan(
+		&source.SourceId,
+		&source.ChannelId,
+		&source.CountryId,
+		&source.LangId,
+		&source.ProviderId,
+		&source.ChannelName,
+		&source.ChannelNum,
+		&source.ChannelUrl,
+		&source.ChannelCountry,
+		&source.ChannelLang,
+		&source.SourceUrl,
+		&source.SourceFile,
+		&source.Resolution,
+		&source.ScanStatus)
+
+	return source, err
+}
+
+//go:embed sql/list.sql
+var sqlList string
+
+func (db *Persist) List(search, channelId string) ([]types.LiveStreamSourceDto, error) {
+	ctx := context.Background()
+
+	rows, err := db.pool.Query(ctx, sqlList, search, channelId)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var sources []types.LiveStreamSourceDto
+
+	for rows.Next() {
+		var source types.LiveStreamSourceDto
+
+		if err := rows.Scan(
+			&source.SourceId,
+			&source.ChannelId,
+			&source.CountryId,
+			&source.LangId,
+			&source.ProviderId,
+			&source.ChannelName,
+			&source.ChannelNum,
+			&source.ChannelUrl,
+			&source.ChannelCountry,
+			&source.ChannelLang,
+			&source.SourceUrl,
+			&source.SourceFile,
+			&source.Resolution,
+			&source.ScanStatus); err != nil {
+			return nil, err
+		}
+
+		sources = append(sources, source)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return sources, nil
+}
+
+//go:embed sql/insert.sql
+var sqlInsert string
+
+func (db *Persist) Insert(source *types.LiveStreamSourceDto) error {
+	ctx := context.Background()
+
+	_, err := db.pool.Exec(
+		ctx,
+		sqlInsert,
+		source.SourceId,
+		source.ChannelId,
+		source.CountryId,
+		source.LangId,
+		source.ProviderId,
+		source.ChannelName,
+		source.ChannelNum,
+		source.ChannelUrl,
+		source.ChannelCountry,
+		source.ChannelLang,
+		source.SourceUrl,
+		source.SourceFile,
+		source.Resolution)
+	if err != nil {
+		log.Printf("Error inserting the source: %s", err)
+		return err
+	}
+
+	return nil
+}
+
+//go:embed sql/update.sql
+var sqlUpdate string
+
+func (db *Persist) Update(source *types.LiveStreamSourceDto) error {
+	ctx := context.Background()
+
+	_, err := db.pool.Exec(
+		ctx,
+		sqlUpdate,
+		source.SourceId,
+		source.ChannelId,
+		source.CountryId,
+		source.LangId,
+		source.ProviderId,
+		source.ChannelName,
+		source.ChannelNum,
+		source.ChannelUrl,
+		source.ChannelCountry,
+		source.ChannelLang,
+		source.SourceUrl,
+		source.SourceFile,
+		source.Resolution)
+	if err != nil {
+		log.Printf("Error updating the source: %s", err)
+		return err
+	}
+
+	return nil
+}
+
+//go:embed sql/delete.sql
+var sqlDelete string
+
+func (db *Persist) Delete(sourceId string) (bool, error) {
+	ctx := context.Background()
+
+	tag, err := db.pool.Exec(ctx, sqlDelete, sourceId)
+	if err != nil {
+		log.Printf("Error deleting the source: %s", err)
+		return false, err
+	}
+
+	return tag.RowsAffected() > 0, nil
+}
+
+//go:embed sql/delete_by_channel_id.sql
+var sqlDeleteByChannelId string
+
+func (db *Persist) DeleteByChannelId(channelId string) (int64, error) {
+	ctx := context.Background()
+
+	tag, err := db.pool.Exec(ctx, sqlDeleteByChannelId, channelId)
+	if err != nil {
+		log.Printf("Error deleting sources for channel: %s", err)
+		return 0, err
+	}
+
+	return tag.RowsAffected(), nil
+}

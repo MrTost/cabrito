@@ -1,0 +1,25 @@
+insert into cabrito.live_stream_channel (channel_id,
+                                         channel_name,
+                                         channel_name_alt,
+                                         country_id,
+                                         city,
+                                         subdivision,
+                                         launched,
+                                         closed,
+                                         replaced_by,
+                                         custom_name,
+                                         logo_url)
+values ($1, $2, nullif($3, ''), nullif($4, ''), nullif($5, ''),
+        nullif($6, ''), nullif($7, ''), nullif($8, ''), nullif($9, ''),
+        nullif($10, ''), nullif($11, ''))
+on conflict (channel_id)
+    do update set channel_name     = excluded.channel_name,
+                  channel_name_alt = excluded.channel_name_alt,
+                  country_id       = excluded.country_id,
+                  city             = excluded.city,
+                  subdivision      = excluded.subdivision,
+                  launched         = excluded.launched,
+                  closed           = excluded.closed,
+                  replaced_by      = excluded.replaced_by,
+                  custom_name      = excluded.custom_name,
+                  logo_url         = excluded.logo_url

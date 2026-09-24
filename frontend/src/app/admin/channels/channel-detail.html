@@ -1,0 +1,88 @@
+<div class="page-header">
+  <h1>{{ channel()?.channelName ?? 'Channel' }}</h1>
+  <div class="header-actions">
+    <a class="btn" routerLink="/admin/channels">Back to list</a>
+    <a class="btn btn-primary" [routerLink]="['/admin/channels', channelId, 'edit']">Edit Channel</a>
+  </div>
+</div>
+
+@if (error()) {
+  <p class="alert alert-error">{{ error() }}</p>
+}
+
+@if (loading()) {
+  <p class="muted">Loading…</p>
+} @else if (channel(); as channel) {
+  <section class="card">
+    <div class="card-header">
+      <h2>Channel</h2>
+      @if (isClosed()) {
+        <span class="badge badge-closed">closed</span>
+      } @else {
+        <span class="badge badge-open">active</span>
+      }
+    </div>
+
+    <dl class="detail-grid">
+      @for (field of fields(); track field.label) {
+        <div class="detail-item">
+          <dt>{{ field.label }}</dt>
+          <dd [class.mono]="field.label === 'Channel ID'">{{ field.value }}</dd>
+        </div>
+      }
+    </dl>
+
+    @if (channel.logoUrl) {
+      <img [src]="channel.logoUrl" alt="Channel logo" class="logo" />
+    }
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <h2>Sources ({{ channel.sources.length }})</h2>
+      <a class="btn btn-small" [routerLink]="['/admin/sources', 'new']" [queryParams]="{ channelId: channel.channelId }">
+        Add Source
+      </a>
+    </div>
+
+    @if (channel.sources.length === 0) {
+      <p class="muted">This channel has no sources yet.</p>
+    } @else {
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Source ID</th>
+            <th>Provider</th>
+            <th>Channel URL</th>
+            <th>Resolution</th>
+            <th>Status</th>
+            <th class="actions"></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (source of channel.sources; track source.sourceId) {
+            <tr>
+              <td class="mono">{{ source.sourceId }}</td>
+              <td>{{ source.providerId }}</td>
+              <td class="mono">{{ source.channelUrl }}</td>
+              <td>{{ source.resolution || '—' }}</td>
+              <td>
+                @if (source.scanStatus === 'COMPLETED') {
+                  <span class="badge badge-open">ok</span>
+                } @else if (source.scanStatus) {
+                  <span class="badge badge-closed" [title]="source.scanStatus">error</span>
+                } @else {
+                  <span class="badge badge-muted">unknown</span>
+                }
+              </td>
+              <td class="actions">
+                <a class="btn btn-small" [routerLink]="['/admin/sources', source.sourceId, 'edit']">Edit</a>
+                <button class="btn btn-small btn-danger" (click)="deleteSource(source)">Delete</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </section>
+}

@@ -1,0 +1,80 @@
+<div class="page-header">
+  <h1>{{ isEdit() ? 'Edit Source' : 'New Source' }}</h1>
+  <a class="btn" routerLink="/admin/sources">Back to list</a>
+</div>
+
+@if (error()) {
+  <p class="alert alert-error">{{ error() }}</p>
+}
+
+<form class="form" [formGroup]="form" (ngSubmit)="save()">
+  <div class="form-grid">
+    @if (isEdit()) {
+      <div class="form-field">
+        <label>Source ID</label>
+        <input [value]="sourceId" disabled />
+      </div>
+    } @else {
+      <div class="form-field">
+        <label>Source ID</label>
+        <input value="(auto-generated)" disabled />
+        <span class="hint">Generated from provider + URL on save.</span>
+      </div>
+    }
+
+    <div class="form-field">
+      <label for="channelId">Channel</label>
+      <select id="channelId" formControlName="channelId">
+        <option value="">— None —</option>
+        @if (missingChannelId()) {
+          <option [value]="missingChannelId()">{{ missingChannelId() }} (not in channel list)</option>
+        }
+        @for (channel of channels(); track channel.channelId) {
+          <option [value]="channel.channelId">{{ channel.channelName }} ({{ channel.channelId }})</option>
+        }
+      </select>
+    </div>
+
+    <div class="form-field">
+      <label for="providerId">Provider *</label>
+      <input id="providerId" formControlName="providerId" placeholder="provider-id" />
+    </div>
+
+    <div class="form-field">
+      <label for="channelName">Channel Name</label>
+      <input id="channelName" formControlName="channelName" />
+    </div>
+
+    <div class="form-field">
+      <label for="channelNum">Channel Number</label>
+      <input id="channelNum" formControlName="channelNum" />
+    </div>
+
+    <div class="form-field">
+      <label for="resolution">Resolution</label>
+      <input id="resolution" formControlName="resolution" placeholder="1080p, 720p…" />
+    </div>
+
+    <div class="form-field full">
+      <label for="channelUrl">Channel URL *</label>
+      <input id="channelUrl" formControlName="channelUrl" placeholder="https://provider.example/channel.m3u8" />
+    </div>
+
+    <div class="form-field full">
+      <label for="sourceUrl">Source URL (base)</label>
+      <input id="sourceUrl" formControlName="sourceUrl" placeholder="https://cdn.example/live/" />
+    </div>
+
+    <div class="form-field full">
+      <label for="sourceFile">Source File</label>
+      <input id="sourceFile" formControlName="sourceFile" placeholder="channel/index.m3u8" />
+    </div>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary" [disabled]="saving()">
+      {{ saving() ? 'Saving…' : (isEdit() ? 'Save Changes' : 'Create Source') }}
+    </button>
+    <button type="button" class="btn" (click)="cancel()">Cancel</button>
+  </div>
+</form>

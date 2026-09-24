@@ -1,0 +1,77 @@
+<div class="page-header">
+  <h1>{{ isEdit() ? 'Edit Channel' : 'New Channel' }}</h1>
+  <a class="btn" routerLink="/admin/channels">Back to list</a>
+</div>
+
+@if (error()) {
+  <p class="alert alert-error">{{ error() }}</p>
+}
+
+<form class="form" [formGroup]="form" (ngSubmit)="save()">
+  <div class="form-grid">
+    <div class="form-field">
+      <label for="channelId">Channel ID</label>
+      <input id="channelId" formControlName="channelId" placeholder="my-channel-id" />
+      @if (!isEdit()) {
+        <span class="hint">Leave blank to generate from the name.</span>
+      }
+    </div>
+
+    <div class="form-field">
+      <label for="channelName">Channel Name *</label>
+      <input id="channelName" formControlName="channelName" placeholder="Channel Name" />
+    </div>
+
+    <div class="form-field">
+      <label for="channelNameAlt">Alternative Name</label>
+      <input id="channelNameAlt" formControlName="channelNameAlt" />
+    </div>
+
+    <div class="form-field">
+      <label for="customName">Custom Name</label>
+      <input id="customName" formControlName="customName" />
+    </div>
+
+    <div class="form-field">
+      <label for="countryId">Country (ISO 2)</label>
+      <input id="countryId" formControlName="countryId" placeholder="BR" maxlength="2" />
+    </div>
+
+    <div class="form-field">
+      <label for="city">City</label>
+      <input id="city" formControlName="city" />
+    </div>
+
+    <div class="form-field">
+      <label for="subdivision">Subdivision</label>
+      <input id="subdivision" formControlName="subdivision" />
+    </div>
+
+    <div class="form-field">
+      <label for="logoUrl">Logo URL</label>
+      <input id="logoUrl" formControlName="logoUrl" placeholder="https://…" />
+    </div>
+
+    <div class="form-field">
+      <label for="launched">Launched</label>
+      <input id="launched" formControlName="launched" placeholder="1995-06-01" />
+    </div>
+
+    <div class="form-field">
+      <label for="closed">Closed</label>
+      <input id="closed" formControlName="closed" placeholder="2020-01-01 (blank = active)" />
+    </div>
+
+    <div class="form-field full">
+      <label for="replacedBy">Replaced By</label>
+      <input id="replacedBy" formControlName="replacedBy" placeholder="channel id of the replacement (blank = none)" />
+    </div>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary" [disabled]="saving()">
+      {{ saving() ? 'Saving…' : (isEdit() ? 'Save Changes' : 'Create Channel') }}
+    </button>
+    <button type="button" class="btn" (click)="cancel()">Cancel</button>
+  </div>
+</form>

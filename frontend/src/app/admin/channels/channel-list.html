@@ -1,0 +1,59 @@
+<div class="page-header">
+  <h1>Channels</h1>
+  <a class="btn btn-primary" routerLink="/admin/channels/new">New Channel</a>
+</div>
+
+<div class="toolbar">
+  <input
+    type="search"
+    placeholder="Search by id or name…"
+    [ngModel]="search()"
+    (ngModelChange)="search.set($event)"
+  />
+</div>
+
+@if (error()) {
+  <p class="alert alert-error">{{ error() }}</p>
+}
+
+@if (loading()) {
+  <p class="muted">Loading…</p>
+} @else {
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>ID</th>
+        <th>Country</th>
+        <th>City</th>
+        <th>Status</th>
+        <th class="actions"></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (channel of channels(); track channel.channelId) {
+        <tr>
+          <td><a [routerLink]="['/admin/channels', channel.channelId]">{{ channel.channelName }}</a></td>
+          <td class="mono">{{ channel.channelId }}</td>
+          <td>{{ channel.countryId || '—' }}</td>
+          <td>{{ channel.city || '—' }}</td>
+          <td>
+            @if (isClosed(channel)) {
+              <span class="badge badge-closed">closed</span>
+            } @else {
+              <span class="badge badge-open">active</span>
+            }
+          </td>
+          <td class="actions">
+            <a class="btn btn-small" [routerLink]="['/admin/channels', channel.channelId, 'edit']">Edit</a>
+            <button class="btn btn-small btn-danger" (click)="deleteChannel(channel)">Delete</button>
+          </td>
+        </tr>
+      } @empty {
+        <tr>
+          <td colspan="6" class="muted">No channels found.</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}
