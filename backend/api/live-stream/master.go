@@ -7,10 +7,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/etherlabsio/go-m3u8/m3u8"
 	"log"
 	"net/http"
 	"net/url"
+
+	"github.com/etherlabsio/go-m3u8/m3u8"
 )
 
 // redundantStreamBandwidth is used for every synthesized single-rendition
@@ -67,6 +68,10 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			log.Println("Error creating master url", err)
 			continue
+		}
+
+		if len(source.SourceQuery) > 0 {
+			masterUrl += "?" + source.SourceQuery.Encode()
 		}
 
 		log.Printf("URL: %s", masterUrl)
