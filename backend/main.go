@@ -3,6 +3,7 @@ package main
 import (
 	"cabrito/api"
 	"cabrito/database"
+	"cabrito/formiga"
 	"cabrito/logstream"
 	"embed"
 	"io"
@@ -14,6 +15,15 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "formiga" {
+		formiga.Run()
+		return
+	}
+
+	runCabritoServer()
+}
+
+func runCabritoServer() {
 	log.SetOutput(io.MultiWriter(os.Stderr, logstream.Default))
 
 	log.Println("Cabrito Server initiating")

@@ -2,21 +2,19 @@ package api
 
 import (
 	"cabrito/api/admin"
-	"cabrito/api/aranha"
+	"cabrito/api/formiga"
 	"cabrito/api/live"
 	live_stream "cabrito/api/live-stream"
 	"cabrito/database"
 	"net/http"
 )
 
+// aranha (backend/api/aranha, backend/database/aranha) is disabled: its
+// routes aren't registered below, so it no longer runs or is reachable. The
+// code is left in place to move into formiga as a real task later.
+
 func Create(db *database.Persist) *http.ServeMux {
 	mux := http.NewServeMux()
-
-	apiAranha := aranha.Create(db)
-	mux.HandleFunc("GET /api/aranha", apiAranha.Search)
-	mux.HandleFunc("POST /api/aranha", apiAranha.Save)
-	mux.HandleFunc("GET /api/aranha/1", apiAranha.A1status)
-	mux.HandleFunc("POST /api/aranha/1", apiAranha.A1start)
 
 	apiLive := live.Create(db)
 	mux.HandleFunc("POST /api/live/iptv-org", apiLive.IptvOrg)
@@ -37,6 +35,15 @@ func Create(db *database.Persist) *http.ServeMux {
 	mux.HandleFunc("PUT /api/admin/sources/{sourceId}", apiAdmin.UpdateSource)
 	mux.HandleFunc("DELETE /api/admin/sources/{sourceId}", apiAdmin.DeleteSource)
 	mux.HandleFunc("GET /api/admin/logs", apiAdmin.StreamLogs)
+
+	apiFormiga := formiga.Create()
+	mux.HandleFunc("GET /api/formiga/tasks", apiFormiga.ListTasks)
+	mux.HandleFunc("POST /api/formiga/tasks/{taskId}/schedule", apiFormiga.UpdateSchedule)
+	mux.HandleFunc("POST /api/formiga/tasks/{taskId}/trigger", apiFormiga.TriggerTask)
+	mux.HandleFunc("POST /api/formiga/tasks/{taskId}/stop", apiFormiga.StopTask)
+	mux.HandleFunc("GET /api/formiga/tasks/{taskId}/executions", apiFormiga.ListExecutions)
+	mux.HandleFunc("GET /api/formiga/executions/{executionId}/logs", apiFormiga.StreamExecutionLog)
+	mux.HandleFunc("GET /api/formiga/logs", apiFormiga.StreamLogs)
 
 	apiLiveStream := live_stream.Create(db)
 	mux.HandleFunc("GET /api/live/stream/source", apiLiveStream.SearchSource)

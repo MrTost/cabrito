@@ -25,7 +25,12 @@ export const routes: Routes = [
       { path: 'channels/:channelId/edit', component: ChannelForm, title: 'Edit Channel · Cabrito Admin' },
       { path: 'sources', component: SourceList, title: 'Sources · Cabrito Admin' },
       { path: 'sources/new', component: SourceForm, title: 'New Source · Cabrito Admin' },
-      { path: 'sources/:sourceId/edit', component: SourceForm, title: 'Edit Source · Cabrito Admin' }
+      { path: 'sources/:sourceId/edit', component: SourceForm, title: 'Edit Source · Cabrito Admin' },
+      {
+        path: 'tasks',
+        loadComponent: () => import('./admin/tasks/tasks').then((m) => m.Tasks),
+        title: 'Tasks · Cabrito Admin'
+      }
     ]
   },
   { path: '**', redirectTo: 'admin' }

@@ -4,8 +4,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { LiveStreamChannel } from '../models/live-stream-channel';
 import { LiveStreamSource } from '../models/live-stream-source';
 import { ChannelService } from '../services/channel.service';
+import { LogPanel } from '../shared/log-panel';
 import { ChannelPanel } from './channel-panel';
-import { LogPanel } from './log-panel';
 import { PlayerPanel } from './player-panel';
 import { SourcePanel } from './source-panel';
 

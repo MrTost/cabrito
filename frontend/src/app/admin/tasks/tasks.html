@@ -1,0 +1,116 @@
+<div class="page-header">
+  <h1>Tasks</h1>
+</div>
+
+@if (error()) {
+  <p class="alert alert-error">{{ error() }}</p>
+}
+
+@if (loading()) {
+  <p class="muted">Loading…</p>
+} @else {
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Task</th>
+        <th>Schedule</th>
+        <th>Last run</th>
+        <th class="actions"></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (task of tasks(); track task.taskId) {
+        @let draft = draftFor(task.taskId);
+        @let running = isRunning(task);
+        <tr [class.selected]="selectedTaskId() === task.taskId" (click)="selectTask(task)">
+          <td>
+            <strong>{{ task.name }}</strong>
+            <div class="muted">{{ task.description }}</div>
+          </td>
+          <td class="schedule-cell" (click)="$event.stopPropagation()">
+            <input
+              class="mono cron-input"
+              [value]="draft.cronExpr"
+              (input)="onCronInput(task.taskId, $event)"
+              aria-label="Cron expression for {{ task.name }}"
+            />
+            <label class="enabled-toggle">
+              <input type="checkbox" [checked]="draft.enabled" (change)="onEnabledToggle(task.taskId, $event)" />
+              enabled
+            </label>
+            <button
+              type="button"
+              class="btn btn-small"
+              [disabled]="busyTaskId() === task.taskId"
+              (click)="saveSchedule(task.taskId)"
+            >
+              Save
+            </button>
+          </td>
+          <td>
+            @if (task.lastExecution) {
+              <span [class]="'badge ' + statusBadgeClass(task.lastExecution.status)">{{ task.lastExecution.status }}</span>
+              <div class="muted">{{ task.lastExecution.startedAt | date: 'short' }}</div>
+            } @else {
+              <span class="muted">never run</span>
+            }
+          </td>
+          <td class="actions" (click)="$event.stopPropagation()">
+            @if (running) {
+              <button type="button" class="btn btn-small btn-danger" [disabled]="busyTaskId() === task.taskId" (click)="stop(task.taskId)">
+                Stop
+              </button>
+            } @else {
+              <button type="button" class="btn btn-small btn-primary" [disabled]="busyTaskId() === task.taskId" (click)="trigger(task.taskId)">
+                Trigger
+              </button>
+            }
+          </td>
+        </tr>
+      } @empty {
+        <tr>
+          <td colspan="4" class="muted">No tasks registered.</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+
+  <div class="detail">
+    <section class="panel executions-panel">
+      <header class="panel-header">
+        <h2>{{ selectedTask() ? selectedTask()!.name + ' executions' : 'Executions' }}</h2>
+        <button type="button" class="btn btn-small" [class.active]="!selectedExecutionId()" (click)="showGlobalLog()">
+          Live formiga log
+        </button>
+      </header>
+      <div class="panel-body">
+        @if (!selectedTask()) {
+          <p class="muted">Select a task above to see its execution history.</p>
+        } @else if (executionsError()) {
+          <p class="alert alert-error">{{ executionsError() }}</p>
+        } @else {
+          <ul class="rows">
+            @for (execution of executions(); track execution.executionId) {
+              <li
+                class="row execution-row"
+                [class.selected]="selectedExecutionId() === execution.executionId"
+                (click)="selectExecution(execution)"
+              >
+                <span [class]="'badge ' + statusBadgeClass(execution.status)">{{ execution.status }}</span>
+                <span class="mono">{{ execution.startedAt | date: 'short' }}</span>
+                <span class="muted">{{ execution.trigger }}</span>
+                @if (execution.error) {
+                  <span class="muted" [title]="execution.error">error</span>
+                }
+              </li>
+            } @empty {
+              <li class="muted">No executions yet.</li>
+            }
+          </ul>
+        }
+      </div>
+    </section>
+
+    <app-log-panel class="area-log" [endpoint]="logEndpoint()" [heading]="logHeading()" />
+  </div>
+}

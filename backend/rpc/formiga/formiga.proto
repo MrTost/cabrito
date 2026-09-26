@@ -1,0 +1,100 @@
+syntax = "proto3";
+
+package formiga;
+
+option go_package = "cabrito/rpc/formiga";
+
+import "google/protobuf/timestamp.proto";
+
+// Formiga schedules and runs background tasks outside the cabrito proxy
+// process. Cabrito is the only client: it dials formiga over loopback gRPC
+// and translates these calls into the HTTP/SSE API the admin UI consumes.
+service Formiga {
+  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
+  rpc UpdateSchedule(UpdateScheduleRequest) returns (Task);
+  rpc TriggerTask(TriggerTaskRequest) returns (Execution);
+  rpc StopTask(StopTaskRequest) returns (StopTaskResponse);
+  rpc ListExecutions(ListExecutionsRequest) returns (ListExecutionsResponse);
+
+  // Tails formiga's own process log (mirrors cabrito's /api/admin/logs).
+  rpc StreamLogs(StreamLogsRequest) returns (stream LogLine);
+
+  // Replays a single execution's log lines, then follows live if still running.
+  rpc StreamExecutionLog(StreamExecutionLogRequest) returns (stream LogLine);
+}
+
+enum ExecutionStatus {
+  EXECUTION_STATUS_UNSPECIFIED = 0;
+  EXECUTION_STATUS_RUNNING = 1;
+  EXECUTION_STATUS_SUCCEEDED = 2;
+  EXECUTION_STATUS_FAILED = 3;
+  EXECUTION_STATUS_STOPPED = 4;
+}
+
+enum TriggerSource {
+  TRIGGER_SOURCE_UNSPECIFIED = 0;
+  TRIGGER_SOURCE_CRON = 1;
+  TRIGGER_SOURCE_MANUAL = 2;
+}
+
+message Task {
+  string task_id = 1;
+  string name = 2;
+  string description = 3;
+  string cron_expr = 4;
+  bool enabled = 5;
+  Execution last_execution = 6;
+}
+
+message Execution {
+  string execution_id = 1;
+  string task_id = 2;
+  ExecutionStatus status = 3;
+  TriggerSource trigger = 4;
+  google.protobuf.Timestamp started_at = 5;
+  google.protobuf.Timestamp finished_at = 6;
+  string error = 7;
+}
+
+message ListTasksRequest {}
+
+message ListTasksResponse {
+  repeated Task tasks = 1;
+}
+
+message UpdateScheduleRequest {
+  string task_id = 1;
+  string cron_expr = 2;
+  bool enabled = 3;
+}
+
+message TriggerTaskRequest {
+  string task_id = 1;
+}
+
+message StopTaskRequest {
+  string task_id = 1;
+}
+
+message StopTaskResponse {
+  bool stopped = 1;
+}
+
+message ListExecutionsRequest {
+  string task_id = 1;
+  int32 limit = 2;
+}
+
+message ListExecutionsResponse {
+  repeated Execution executions = 1;
+}
+
+message StreamLogsRequest {}
+
+message StreamExecutionLogRequest {
+  string execution_id = 1;
+}
+
+message LogLine {
+  string text = 1;
+}

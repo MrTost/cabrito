@@ -1,3 +1,4 @@
 {
-  "database_url": "postgresql://cabrito:CHANGE_ME@localhost:5432/cabrito?sslmode=disable"
+  "database_url": "postgresql://cabrito:CHANGE_ME@localhost:5432/cabrito?sslmode=disable",
+  "formiga_grpc_addr": "localhost:9090"
 }

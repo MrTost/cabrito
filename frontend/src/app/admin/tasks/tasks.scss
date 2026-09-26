@@ -1,0 +1,60 @@
+tr {
+  cursor: pointer;
+
+  &.selected {
+    background: #eef4ff;
+  }
+}
+
+.schedule-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: default;
+}
+
+.cron-input {
+  width: 9rem;
+}
+
+.enabled-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.detail {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
+  gap: 1rem;
+  margin-top: 1.5rem;
+  height: 60vh;
+}
+
+.executions-panel .btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.execution-row {
+  justify-content: flex-start;
+}
+
+@media (max-width: 900px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+
+    .executions-panel {
+      max-height: 40vh;
+    }
+
+    app-log-panel {
+      height: 50vh;
+    }
+  }
+}

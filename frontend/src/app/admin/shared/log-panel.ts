@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, afterRenderEffect, computed, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, computed, effect, input, signal, viewChild } from '@angular/core';
 
 const MAX_LINES = 2000;
 
@@ -8,12 +8,16 @@ interface LogLine {
   level: 'error' | 'normal';
 }
 
+/** Tails a server-sent-events log endpoint (a `data: <line>` stream). */
 @Component({
   selector: 'app-log-panel',
   templateUrl: './log-panel.html',
   styleUrl: './log-panel.scss'
 })
-export class LogPanel implements OnDestroy {
+export class LogPanel {
+  endpoint = input('/api/admin/logs');
+  heading = input('Server log');
+
   lines = signal<LogLine[]>([]);
   connected = signal(false);
   paused = signal(false);
@@ -28,22 +32,17 @@ export class LogPanel implements OnDestroy {
   });
 
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
-  private readonly events = new EventSource('/api/admin/logs');
+  private events?: EventSource;
   private buffer: LogLine[] = [];
   private nextId = 0;
   private flushScheduled = false;
   private stickToBottom = true;
 
   constructor() {
-    this.events.onopen = () => {
-      // The server replays its recent history on every (re)connect.
-      this.buffer = [];
-      this.lines.set([]);
-      this.pending.set(0);
-      this.connected.set(true);
-    };
-    this.events.onerror = () => this.connected.set(false);
-    this.events.onmessage = (event: MessageEvent<string>) => this.receive(event.data);
+    effect((onCleanup) => {
+      this.connect(this.endpoint());
+      onCleanup(() => this.events?.close());
+    });
 
     afterRenderEffect(() => {
       this.visibleLines();
@@ -52,10 +51,6 @@ export class LogPanel implements OnDestroy {
         element.scrollTop = element.scrollHeight;
       }
     });
-  }
-
-  ngOnDestroy(): void {
-    this.events.close();
   }
 
   onScroll(): void {
@@ -83,6 +78,28 @@ export class LogPanel implements OnDestroy {
 
   lineClass(line: LogLine): string {
     return line.level === 'error' ? 'line error' : 'line';
+  }
+
+  private connect(url: string): void {
+    this.buffer = [];
+    this.nextId = 0;
+    this.lines.set([]);
+    this.pending.set(0);
+    this.connected.set(false);
+    this.stickToBottom = true;
+
+    const events = new EventSource(url);
+    this.events = events;
+
+    events.onopen = () => {
+      // The server replays its recent history on every (re)connect.
+      this.buffer = [];
+      this.lines.set([]);
+      this.pending.set(0);
+      this.connected.set(true);
+    };
+    events.onerror = () => this.connected.set(false);
+    events.onmessage = (event: MessageEvent<string>) => this.receive(event.data);
   }
 
   private receive(text: string): void {

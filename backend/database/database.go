@@ -13,6 +13,12 @@ import (
 	"os"
 )
 
+// NewPool opens a connection pool on its own, for processes (like formiga)
+// that don't need the full cabrito Persist.
+func NewPool() *pgxpool.Pool {
+	return getDatabasePool()
+}
+
 func getDatabasePool() *pgxpool.Pool {
 	cfg := config.GetConfig()
 

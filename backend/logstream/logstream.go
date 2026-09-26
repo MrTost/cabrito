@@ -74,11 +74,7 @@ func (s *Stream) Subscribe() ([]string, <-chan string, func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	var history []string
-	if s.full {
-		history = append(history, s.history[s.next:]...)
-	}
-	history = append(history, s.history[:s.next]...)
+	history := s.snapshot()
 
 	ch := make(chan string, subscriberBuffer)
 	s.subscribers[ch] = struct{}{}
@@ -90,4 +86,21 @@ func (s *Stream) Subscribe() ([]string, <-chan string, func()) {
 	}
 
 	return history, ch, cancel
+}
+
+// History returns a copy of the buffered lines without subscribing to new ones.
+func (s *Stream) History() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.snapshot()
+}
+
+func (s *Stream) snapshot() []string {
+	var history []string
+	if s.full {
+		history = append(history, s.history[s.next:]...)
+	}
+	history = append(history, s.history[:s.next]...)
+	return history
 }
