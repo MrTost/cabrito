@@ -5,7 +5,7 @@ package formiga
 
 import (
 	"cabrito/config"
-	pb "cabrito/rpc/formiga"
+	pb "cabrito/formiga/rpc"
 	"log"
 
 	"google.golang.org/grpc"

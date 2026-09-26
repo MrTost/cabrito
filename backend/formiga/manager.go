@@ -1,9 +1,9 @@
 package formiga
 
 import (
-	formigadb "cabrito/database/formiga"
+	formigadb "cabrito/formiga/db"
+	pb "cabrito/formiga/rpc"
 	"cabrito/logstream"
-	pb "cabrito/rpc/formiga"
 	"context"
 	"fmt"
 	"log"

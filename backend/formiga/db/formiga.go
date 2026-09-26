@@ -1,6 +1,6 @@
-// Package formiga persists formiga's task schedules and execution history.
-// It is used only by the formiga process, never by cabrito directly.
-package formiga
+// Package db persists formiga's task schedules and execution history. It's
+// used only by the formiga process, never by cabrito directly.
+package db
 
 import (
 	"context"

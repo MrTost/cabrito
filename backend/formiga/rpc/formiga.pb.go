@@ -4,7 +4,7 @@
 // 	protoc        v5.29.3
 // source: formiga.proto
 
-package formiga
+package rpc
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -859,7 +859,7 @@ const file_formiga_proto_rawDesc = "" +
 	"\x0eListExecutions\x12\x1e.formiga.ListExecutionsRequest\x1a\x1f.formiga.ListExecutionsResponse\x12<\n" +
 	"\n" +
 	"StreamLogs\x12\x1a.formiga.StreamLogsRequest\x1a\x10.formiga.LogLine0\x01\x12L\n" +
-	"\x12StreamExecutionLog\x12\".formiga.StreamExecutionLogRequest\x1a\x10.formiga.LogLine0\x01B\x15Z\x13cabrito/rpc/formigab\x06proto3"
+	"\x12StreamExecutionLog\x12\".formiga.StreamExecutionLogRequest\x1a\x10.formiga.LogLine0\x01B\x15Z\x13cabrito/formiga/rpcb\x06proto3"
 
 var (
 	file_formiga_proto_rawDescOnce sync.Once

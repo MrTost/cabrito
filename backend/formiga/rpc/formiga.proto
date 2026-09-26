@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package formiga;
 
-option go_package = "cabrito/rpc/formiga";
+option go_package = "cabrito/formiga/rpc";
 
 import "google/protobuf/timestamp.proto";
 

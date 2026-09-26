@@ -1,7 +1,7 @@
 package formiga
 
 import (
-	pb "cabrito/rpc/formiga"
+	pb "cabrito/formiga/rpc"
 	"fmt"
 	"net/http"
 	"time"

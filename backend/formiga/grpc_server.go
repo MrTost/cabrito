@@ -1,8 +1,8 @@
 package formiga
 
 import (
+	pb "cabrito/formiga/rpc"
 	"cabrito/logstream"
-	pb "cabrito/rpc/formiga"
 	"context"
 )
 

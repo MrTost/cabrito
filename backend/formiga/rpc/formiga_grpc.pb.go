@@ -4,7 +4,7 @@
 // - protoc             v5.29.3
 // source: formiga.proto
 
-package formiga
+package rpc
 
 import (
 	context "context"
