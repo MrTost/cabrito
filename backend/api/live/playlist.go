@@ -63,7 +63,7 @@ func resolveLogoUrl(base string, channel types.PlaylistChannel) string {
 }
 
 func cachedLogoUrl(base, countryId, channelId string) string {
-	logoPath := fmt.Sprintf(".data/live/channel-logo/%s/%s.png", countryId, channelId)
+	logoPath := fmt.Sprintf("data/live/channel-logo/%s/%s.png", countryId, channelId)
 	if _, err := os.Stat(logoPath); err != nil {
 		return ""
 	}

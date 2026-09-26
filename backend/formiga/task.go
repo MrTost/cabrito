@@ -1,12 +1,21 @@
 package formiga
 
 import (
+	live_stream_category "cabrito/database/live-stream-category"
 	live_stream_channel "cabrito/database/live-stream-channel"
+	live_stream_channel_category "cabrito/database/live-stream-channel-category"
 	live_stream_source "cabrito/database/live-stream-source"
 	formigadb "cabrito/formiga/db"
 	"context"
 	"log"
 	"time"
+)
+
+// Task ids also double as the "kind" discriminator on
+// cabrito.formiga_scrape_site rows, so a row says which task owns it.
+const (
+	siteScraperTaskId     = "site-scraper"
+	iptvOrgDatabaseTaskId = "iptv-org-database"
 )
 
 // Task is a unit of work formiga can schedule or trigger manually. Run
@@ -23,9 +32,11 @@ type Task struct {
 // TaskDeps bundles the persistence layers a Task's Run closure may need.
 // Tasks that don't touch the database (like the sample task) ignore it.
 type TaskDeps struct {
-	ScrapeSites  *formigadb.Persist
-	LiveSources  *live_stream_source.Persist
-	LiveChannels *live_stream_channel.Persist
+	ScrapeSites           *formigadb.Persist
+	LiveSources           *live_stream_source.Persist
+	LiveChannels          *live_stream_channel.Persist
+	LiveCategories        *live_stream_category.Persist
+	LiveChannelCategories *live_stream_channel_category.Persist
 }
 
 // buildRegistry lists every task formiga knows about, in display/schedule
@@ -40,12 +51,21 @@ func buildRegistry(deps TaskDeps) []Task {
 			Run:             runSampleTask,
 		},
 		{
-			Id:              "site-scraper",
+			Id:              siteScraperTaskId,
 			Name:            "Site Scraper",
 			Description:     "Crawls the sites configured in cabrito.formiga_scrape_site for working .m3u8 stream URLs and upserts them into live_stream_source.",
 			DefaultCronExpr: "*/30 * * * *",
 			Run: func(ctx context.Context, log *log.Logger) error {
 				return runSiteScraper(ctx, log, deps)
+			},
+		},
+		{
+			Id:              iptvOrgDatabaseTaskId,
+			Name:            "IPTV-Org Database Ingest",
+			Description:     "Ingests channel and category metadata (and downloads logos) from the iptv-org/database GitHub repo into the channel catalog.",
+			DefaultCronExpr: "0 6 * * 0",
+			Run: func(ctx context.Context, log *log.Logger) error {
+				return runIptvOrgDatabaseIngest(ctx, log, deps)
 			},
 		},
 	}

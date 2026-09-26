@@ -2,7 +2,7 @@
 .docker
 /app
 /tmp/
-/backend/.data
+/backend/data
 /backend/webapp/
 /backend/.secret/
 /backend/config.json

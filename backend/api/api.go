@@ -12,12 +12,14 @@ import (
 // aranha (backend/api/aranha, backend/database/aranha) is disabled: its
 // routes aren't registered below, so it no longer runs or is reachable. The
 // code is left in place to move into formiga as a real task later.
+//
+// api/live's IptvOrg job is disabled the same way, replaced by formiga's
+// iptv-org-database task (backend/formiga/iptv_org_database.go).
 
 func Create(db *database.Persist) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	apiLive := live.Create(db)
-	mux.HandleFunc("POST /api/live/iptv-org", apiLive.IptvOrg)
 	mux.HandleFunc("GET /api/live/epg", apiLive.Epg)
 	mux.HandleFunc("GET /api/live/epg/category", apiLive.EpgCategories)
 	mux.HandleFunc("GET /api/live/playlist.m3u8", apiLive.Playlist)

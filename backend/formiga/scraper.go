@@ -25,7 +25,7 @@ import (
 // formiga/db.ScrapeSite and backend/.secret/scrape-sites.sql, gitignored) —
 // this file only knows how to parse the markup once it has a site row.
 func runSiteScraper(ctx context.Context, logger *log.Logger, deps TaskDeps) error {
-	sites, err := deps.ScrapeSites.ListEnabledScrapeSites()
+	sites, err := deps.ScrapeSites.ListEnabledScrapeSites(siteScraperTaskId)
 	if err != nil {
 		return fmt.Errorf("loading scrape sites: %w", err)
 	}

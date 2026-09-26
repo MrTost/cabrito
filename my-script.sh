@@ -1,7 +1,7 @@
 #!/bin/zsh
 
 scp .bin/cabrito-server-linux-intel tost@192.168.2.28:~/cabrito/cabrito-server-linux-intel
-scp -r backend/.data tost@192.168.2.28:~/cabrito
+scp -r backend/data tost@192.168.2.28:~/cabrito
 
 echo "[Unit]
 Description=Cabrito Web Service

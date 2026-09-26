@@ -59,7 +59,7 @@ func hostWebapp(mux *http.ServeMux) {
 		log.Fatal(err)
 	}
 
-	mux.Handle("/data/", http.StripPrefix("/data/", http.FileServer(http.Dir(".data"))))
+	mux.Handle("/data/", http.StripPrefix("/data/", http.FileServer(http.Dir("data"))))
 	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(webApp))))
 
 	webAppServer := http.StripPrefix("/app/", http.FileServer(http.FS(webApp)))

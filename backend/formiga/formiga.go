@@ -30,9 +30,11 @@ func Run() {
 
 	db := formigadb.Create(pool)
 	manager := NewManager(db, TaskDeps{
-		ScrapeSites:  db,
-		LiveSources:  catalog.LiveStreamSource,
-		LiveChannels: catalog.LiveStreamChannel,
+		ScrapeSites:           db,
+		LiveSources:           catalog.LiveStreamSource,
+		LiveChannels:          catalog.LiveStreamChannel,
+		LiveCategories:        catalog.LiveStreamCategory,
+		LiveChannelCategories: catalog.LiveStreamChannelCategory,
 	})
 	scheduler := NewScheduler(manager)
 	scheduler.Start()
