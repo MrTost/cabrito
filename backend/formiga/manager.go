@@ -18,6 +18,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+// maxExecutionHistory is how many past executions (and their logs) are kept
+// per task; older ones are pruned once a task finishes, and once at startup
+// to catch up on any backlog.
+const maxExecutionHistory = 10
+
 type runningExecution struct {
 	taskId string
 	cancel context.CancelFunc
@@ -54,6 +59,12 @@ func NewManager(db *formigadb.Persist, deps TaskDeps) *Manager {
 
 	if err := db.FailOrphanedExecutions(); err != nil {
 		log.Printf("formiga: failed to clean up orphaned executions: %v", err)
+	}
+
+	for _, id := range order {
+		if err := db.PruneExecutions(id, maxExecutionHistory); err != nil {
+			log.Printf("formiga: failed to prune old executions for %q: %v", id, err)
+		}
 	}
 
 	return &Manager{
@@ -225,6 +236,10 @@ func (m *Manager) run(ctx context.Context, cancel context.CancelFunc, task *Task
 		if appendErr := m.db.AppendLog(executionId, line); appendErr != nil {
 			log.Printf("formiga: failed to persist log line for %s: %v", executionId, appendErr)
 		}
+	}
+
+	if pruneErr := m.db.PruneExecutions(task.Id, maxExecutionHistory); pruneErr != nil {
+		log.Printf("formiga: failed to prune old executions for %q: %v", task.Id, pruneErr)
 	}
 
 	log.Printf("formiga: task %q finished (execution %s, status %s)", task.Id, executionId, dbStatus)

@@ -179,6 +179,18 @@ func (db *Persist) FailOrphanedExecutions() error {
 	return err
 }
 
+//go:embed sql/pruneExecutions.sql
+var sqlPruneExecutions string
+
+// PruneExecutions deletes all but the most recent `keep` executions for a
+// task, oldest first. Their log lines go with them via ON DELETE CASCADE.
+func (db *Persist) PruneExecutions(taskId string, keep int) error {
+	ctx := context.Background()
+
+	_, err := db.pool.Exec(ctx, sqlPruneExecutions, taskId, keep)
+	return err
+}
+
 type row interface {
 	Scan(dest ...any) error
 }
