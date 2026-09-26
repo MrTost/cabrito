@@ -48,7 +48,16 @@ already runs cabrito).
    `schema_migrations`-tracked migrations, including formiga's tables, apply
    automatically the first time either binary starts.
 
-5. **Install the services** (needs root — the deploy account intentionally
+5. **Scraper site config** (gitignored, not part of any migration — which
+   sites formiga's scraper tasks crawl isn't committed): seed
+   `cabrito.formiga_scrape_site` by hand from `backend/.secret/scrape-sites.sql`
+   on your own machine, e.g.:
+   ```bash
+   psql "$DATABASE_URL" -f backend/.secret/scrape-sites.sql
+   ```
+   Skip this if the box doesn't run any scraper tasks yet.
+
+6. **Install the services** (needs root — the deploy account intentionally
    has none):
    ```bash
    cd /path/to/cabrito-app   # the checked-out repo on the box

@@ -1,6 +1,9 @@
 package formiga
 
 import (
+	live_stream_channel "cabrito/database/live-stream-channel"
+	live_stream_source "cabrito/database/live-stream-source"
+	formigadb "cabrito/formiga/db"
 	"context"
 	"log"
 	"time"
@@ -17,16 +20,35 @@ type Task struct {
 	Run             func(ctx context.Context, log *log.Logger) error
 }
 
-// registry lists every task formiga knows about. This is a dummy skeleton:
-// real tasks (e.g. moving the aranha scrapers here) come later.
-var registry = []Task{
-	{
-		Id:              "sample-task",
-		Name:            "Sample Task",
-		Description:     "Placeholder task that demonstrates scheduling, manual triggering, stopping, and per-execution logs.",
-		DefaultCronExpr: "0 * * * *",
-		Run:             runSampleTask,
-	},
+// TaskDeps bundles the persistence layers a Task's Run closure may need.
+// Tasks that don't touch the database (like the sample task) ignore it.
+type TaskDeps struct {
+	ScrapeSites  *formigadb.Persist
+	LiveSources  *live_stream_source.Persist
+	LiveChannels *live_stream_channel.Persist
+}
+
+// buildRegistry lists every task formiga knows about, in display/schedule
+// order.
+func buildRegistry(deps TaskDeps) []Task {
+	return []Task{
+		{
+			Id:              "sample-task",
+			Name:            "Sample Task",
+			Description:     "Placeholder task that demonstrates scheduling, manual triggering, stopping, and per-execution logs.",
+			DefaultCronExpr: "0 * * * *",
+			Run:             runSampleTask,
+		},
+		{
+			Id:              "site-scraper",
+			Name:            "Site Scraper",
+			Description:     "Crawls the sites configured in cabrito.formiga_scrape_site for working .m3u8 stream URLs and upserts them into live_stream_source.",
+			DefaultCronExpr: "*/30 * * * *",
+			Run: func(ctx context.Context, log *log.Logger) error {
+				return runSiteScraper(ctx, log, deps)
+			},
+		},
+	}
 }
 
 func runSampleTask(ctx context.Context, log *log.Logger) error {

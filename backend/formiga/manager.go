@@ -31,8 +31,9 @@ type runningExecution struct {
 // single source of truth the gRPC server and the cron scheduler both call
 // into.
 type Manager struct {
-	db    *formigadb.Persist
-	tasks map[string]*Task
+	db        *formigadb.Persist
+	tasks     map[string]*Task
+	taskOrder []string
 
 	mu            sync.Mutex
 	runningByTask map[string]string            // taskId -> executionId
@@ -41,10 +42,14 @@ type Manager struct {
 	onScheduleChanged func()
 }
 
-func NewManager(db *formigadb.Persist) *Manager {
-	tasks := make(map[string]*Task, len(registry))
-	for i := range registry {
-		tasks[registry[i].Id] = &registry[i]
+func NewManager(db *formigadb.Persist, deps TaskDeps) *Manager {
+	taskList := buildRegistry(deps)
+
+	tasks := make(map[string]*Task, len(taskList))
+	order := make([]string, 0, len(taskList))
+	for i := range taskList {
+		tasks[taskList[i].Id] = &taskList[i]
+		order = append(order, taskList[i].Id)
 	}
 
 	if err := db.FailOrphanedExecutions(); err != nil {
@@ -54,16 +59,18 @@ func NewManager(db *formigadb.Persist) *Manager {
 	return &Manager{
 		db:            db,
 		tasks:         tasks,
+		taskOrder:     order,
 		runningByTask: make(map[string]string),
 		executions:    make(map[string]*runningExecution),
 	}
 }
 
-// Tasks returns the static task registry, for the scheduler to iterate.
+// Tasks returns the task registry in a stable order, for the scheduler to
+// iterate.
 func (m *Manager) Tasks() []*Task {
-	tasks := make([]*Task, 0, len(registry))
-	for i := range registry {
-		tasks = append(tasks, &registry[i])
+	tasks := make([]*Task, 0, len(m.taskOrder))
+	for _, id := range m.taskOrder {
+		tasks = append(tasks, m.tasks[id])
 	}
 	return tasks
 }
@@ -71,8 +78,8 @@ func (m *Manager) Tasks() []*Task {
 func (m *Manager) ListTasks() (*pb.ListTasksResponse, error) {
 	response := &pb.ListTasksResponse{}
 
-	for i := range registry {
-		pbTask, err := m.describeTask(&registry[i])
+	for _, task := range m.Tasks() {
+		pbTask, err := m.describeTask(task)
 		if err != nil {
 			return nil, err
 		}

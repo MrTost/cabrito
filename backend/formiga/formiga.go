@@ -25,11 +25,15 @@ func Run() {
 
 	database.RunMigration()
 
-	pool := database.NewPool()
+	catalog, pool := database.Create()
 	defer pool.Close()
 
 	db := formigadb.Create(pool)
-	manager := NewManager(db)
+	manager := NewManager(db, TaskDeps{
+		ScrapeSites:  db,
+		LiveSources:  catalog.LiveStreamSource,
+		LiveChannels: catalog.LiveStreamChannel,
+	})
 	scheduler := NewScheduler(manager)
 	scheduler.Start()
 
