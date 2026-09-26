@@ -8,12 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/etherlabsio/go-m3u8/m3u8"
 	"log"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
+
+	"github.com/etherlabsio/go-m3u8/m3u8"
 )
 
 func (api *LiveStreamApi) Secondary(w http.ResponseWriter, r *http.Request) {
@@ -116,9 +117,14 @@ func (api *LiveStreamApi) Secondary(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 
-				segments := strings.Split(sourceUrl.Path, "/")
-				segments[len(segments)-1] = segmentUrl.Path
-				sourceUrl.Path = strings.Join(segments, "/")
+				if strings.HasPrefix(segmentUrl.Path, "/") {
+					sourceUrl.Path = segmentUrl.Path
+					sourceUrl.RawQuery = segmentUrl.RawQuery
+				} else {
+					segments := strings.Split(sourceUrl.Path, "/")
+					segments[len(segments)-1] = segmentUrl.Path
+					sourceUrl.Path = strings.Join(segments, "/")
+				}
 
 				segmentProxy.Url = sourceUrl.String()
 			} else {
