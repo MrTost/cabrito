@@ -1,0 +1,9 @@
+[Unit]
+Description=Restart Cabrito when its binary is redeployed
+
+[Path]
+PathModified=/home/cabrito/cabrito-bin/cabrito-server
+Unit=cabrito-restart.service
+
+[Install]
+WantedBy=multi-user.target

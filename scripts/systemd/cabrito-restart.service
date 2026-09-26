@@ -1,0 +1,6 @@
+[Unit]
+Description=Restart cabrito.service after a new deploy
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart cabrito.service

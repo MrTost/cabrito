@@ -1,0 +1,16 @@
+[Unit]
+Description=Cabrito media streaming proxy
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=cabrito
+WorkingDirectory=/home/cabrito/cabrito-app/backend
+Environment=PATH=/home/cabrito/go-toolchain/bin:/usr/bin:/bin
+ExecStart=/home/cabrito/cabrito-bin/cabrito-server
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

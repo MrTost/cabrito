@@ -1,0 +1,6 @@
+[Unit]
+Description=Restart formiga.service after a new deploy
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart formiga.service
