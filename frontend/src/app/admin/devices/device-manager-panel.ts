@@ -18,6 +18,8 @@ export class DeviceManagerPanel {
   private readonly deviceService = inject(DeviceService);
 
   devices = input<LiveStreamDevice[]>([]);
+  selectedId = input<string | null>(null);
+  selected = output<LiveStreamDevice | null>();
   changed = output<void>();
 
   editingDeviceId = signal<string | null>(null);
@@ -25,17 +27,24 @@ export class DeviceManagerPanel {
   newDeviceName = signal('');
   error = signal('');
 
-  startEdit(device: LiveStreamDevice): void {
+  select(device: LiveStreamDevice): void {
+    this.selected.emit(device);
+  }
+
+  startEdit(device: LiveStreamDevice, event: Event): void {
+    event.stopPropagation();
     this.editingDeviceId.set(device.deviceId);
     this.deviceNameDraft.set(device.deviceName);
     this.error.set('');
   }
 
-  cancelEdit(): void {
+  cancelEdit(event: Event): void {
+    event.stopPropagation();
     this.editingDeviceId.set(null);
   }
 
-  save(device: LiveStreamDevice): void {
+  save(device: LiveStreamDevice, event: Event): void {
+    event.stopPropagation();
     const deviceName = this.deviceNameDraft().trim();
     if (!deviceName) {
       return;

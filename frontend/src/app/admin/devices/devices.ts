@@ -19,6 +19,7 @@ export class Devices {
   private readonly deviceService = inject(DeviceService);
 
   devices = signal<LiveStreamDevice[]>([]);
+  selectedDevice = signal<LiveStreamDevice | null>(null);
   playing = signal<LiveStreamSource | null>(null);
 
   constructor() {
@@ -26,7 +27,20 @@ export class Devices {
   }
 
   reloadDevices(): void {
-    this.deviceService.list().subscribe({ next: (devices) => this.devices.set(devices) });
+    this.deviceService.list().subscribe({
+      next: (devices) => {
+        this.devices.set(devices);
+        // The selected device may have just been renamed or deleted.
+        const selectedId = this.selectedDevice()?.deviceId;
+        if (selectedId) {
+          this.selectedDevice.set(devices.find((d) => d.deviceId === selectedId) ?? null);
+        }
+      }
+    });
+  }
+
+  selectDevice(device: LiveStreamDevice | null): void {
+    this.selectedDevice.set(device);
   }
 
   /** Previews a channel's combined output (every one of its sources, same as

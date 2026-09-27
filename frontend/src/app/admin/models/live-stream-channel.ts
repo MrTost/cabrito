@@ -41,6 +41,7 @@ export interface CategoryOption {
 export type ChannelSort = 'name' | 'id' | 'country';
 export type SortDir = 'asc' | 'desc';
 export type HasSourcesFilter = 'all' | 'with' | 'without';
+export type DeviceFilterMode = 'assigned' | 'unassigned';
 
 export interface ChannelListQuery {
   search: string;
@@ -48,6 +49,8 @@ export interface ChannelListQuery {
   category: string;
   hasSources: HasSourcesFilter;
   device: string;
+  /** Only meaningful when `device` is set; defaults to "assigned" when omitted. */
+  deviceMode?: DeviceFilterMode;
   sort: ChannelSort;
   dir: SortDir;
   page: number;

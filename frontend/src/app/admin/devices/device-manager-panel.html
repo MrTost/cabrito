@@ -20,16 +20,17 @@
 
     <ul class="rows" aria-label="Devices">
       @for (device of devices(); track device.deviceId) {
-        <li class="row">
+        <li class="row" [class.selected]="device.deviceId === selectedId()" (click)="select(device)">
           @if (editingDeviceId() === device.deviceId) {
             <input
               class="rename-input"
               [value]="deviceNameDraft()"
+              (click)="$event.stopPropagation()"
               (input)="deviceNameDraft.set($any($event.target).value)"
             />
             <span class="row-actions">
-              <button type="button" class="btn btn-small btn-primary" (click)="save(device)">Save</button>
-              <button type="button" class="btn btn-small" (click)="cancelEdit()">Cancel</button>
+              <button type="button" class="btn btn-small btn-primary" (click)="save(device, $event)">Save</button>
+              <button type="button" class="btn btn-small" (click)="cancelEdit($event)">Cancel</button>
             </span>
           } @else {
             <span class="main">
@@ -37,7 +38,7 @@
               <span class="meta mono">{{ device.deviceId }}</span>
             </span>
             <span class="row-actions">
-              <button type="button" class="btn btn-small" (click)="startEdit(device)">Rename</button>
+              <button type="button" class="btn btn-small" (click)="startEdit(device, $event)">Rename</button>
               <app-confirm-button (confirmed)="delete(device)" />
             </span>
           }

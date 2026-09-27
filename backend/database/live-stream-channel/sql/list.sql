@@ -28,9 +28,17 @@ where ($1 = ''
        or ($4 = 'true' and exists(select 1 from cabrito.live_stream_source so where so.channel_id = ch.channel_id))
        or ($4 = 'false' and not exists(select 1 from cabrito.live_stream_source so where so.channel_id = ch.channel_id))
   )
-  and ($7 = '' or exists(
-      select 1
-      from cabrito.live_stream_channel_device cd
-      where cd.channel_id = ch.channel_id
-        and cd.device_id = $7
-  ))
+  and ($7 = ''
+       or ($8 <> 'unassigned' and exists(
+           select 1
+           from cabrito.live_stream_channel_device cd
+           where cd.channel_id = ch.channel_id
+             and cd.device_id = $7
+       ))
+       or ($8 = 'unassigned' and not exists(
+           select 1
+           from cabrito.live_stream_channel_device cd
+           where cd.channel_id = ch.channel_id
+             and cd.device_id = $7
+       ))
+  )

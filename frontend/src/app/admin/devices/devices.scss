@@ -1,11 +1,12 @@
-/* Four quadrants: channels | player on top, devices | log below. */
+/* Four quadrants: devices | player on top, channels | log below — pick (or
+ * create) a device first, then work its channel roster below. */
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas:
-    'channels player'
-    'devices log';
+    'devices player'
+    'channels log';
   gap: 1rem;
   height: calc(100dvh - 4rem);
 }
@@ -30,7 +31,7 @@
   .workspace {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 60vh 50vh 60vh 50vh;
-    grid-template-areas: 'player' 'channels' 'devices' 'log';
+    grid-template-areas: 'player' 'devices' 'channels' 'log';
     height: auto;
   }
 }

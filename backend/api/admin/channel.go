@@ -19,7 +19,7 @@ const (
 )
 
 // ListChannels handles
-// GET /api/admin/channels?search=&country=&category=&sort=&dir=&page=&pageSize=
+// GET /api/admin/channels?search=&country=&category=&hasSources=&device=&deviceMode=&sort=&dir=&page=&pageSize=
 func (api *AdminApi) ListChannels(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 
@@ -44,6 +44,7 @@ func (api *AdminApi) ListChannels(w http.ResponseWriter, r *http.Request) {
 		Category:   query.Get("category"),
 		HasSources: query.Get("hasSources"),
 		Device:     query.Get("device"),
+		DeviceMode: query.Get("deviceMode"),
 		Sort:       query.Get("sort"),
 		Dir:        query.Get("dir"),
 		Limit:      pageSize,

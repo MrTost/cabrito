@@ -1,6 +1,11 @@
 <section class="panel">
   <header class="panel-header">
-    <h2>Channels</h2>
+    <h2>
+      Channels
+      @if (device(); as device) {
+        <span class="muted">· {{ showUnassigned() ? 'Available' : device.deviceName }}</span>
+      }
+    </h2>
     <input
       type="search"
       class="panel-search"
@@ -9,7 +14,26 @@
       [value]="search()"
       (input)="onSearch($event)"
     />
+    @if (device()) {
+      <button type="button" class="btn btn-small" [class.active]="showUnassigned()" (click)="toggleUnassigned()">
+        {{ showUnassigned() ? 'Show assigned' : 'Show unassigned' }}
+      </button>
+    }
   </header>
+
+  @if (device() && hasPendingChanges()) {
+    <div class="pending-bar">
+      <span class="muted">
+        {{ pendingAdd().size }} to add, {{ pendingRemove().size }} to remove
+      </span>
+      <span class="pending-actions">
+        <button type="button" class="btn btn-small" [disabled]="saving()" (click)="discard()">Discard</button>
+        <button type="button" class="btn btn-small btn-primary" [disabled]="saving()" (click)="save()">
+          {{ saving() ? 'Saving…' : 'Save' }}
+        </button>
+      </span>
+    </div>
+  }
 
   <div class="filter-bar">
     <select aria-label="Filter by country" [value]="country()" (change)="onCountryChange($event)">
@@ -45,82 +69,71 @@
     </button>
   </div>
 
-  <div class="filter-bar device-bar">
-    <select aria-label="Assign to device" [value]="deviceContext()" (change)="onDeviceContextChange($event)">
-      <option value="">Assign to device…</option>
-      @for (device of devices(); track device.deviceId) {
-        <option [value]="device.deviceId">{{ device.deviceName }}</option>
-      }
-    </select>
-    @if (deviceContext()) {
-      <label class="checkbox-field">
-        <input type="checkbox" [checked]="deviceOnly()" (change)="toggleDeviceOnly()" />
-        Only assigned
-      </label>
-    }
-  </div>
-
   <div class="panel-body" (scroll)="onScroll($event)">
-    @if (error()) {
-      <p class="alert alert-error">{{ error() }}</p>
-    }
-
-    @if (loading() && channels().length === 0) {
-      <p class="muted empty">Loading…</p>
+    @if (!device()) {
+      <p class="muted empty">Select or create a device above to manage its channels.</p>
     } @else {
-      <ul class="rows" aria-label="Channels">
-        @for (channel of channels(); track channel.channelId) {
-          <li class="row">
-            @if (deviceContext()) {
-              <label class="device-check" title="Expose on this device">
-                <input
-                  type="checkbox"
-                  [checked]="isInDeviceContext(channel)"
-                  (change)="toggleChannelDevice(channel, $event)"
-                />
-              </label>
-            }
-            <button
-              type="button"
-              class="play-button"
-              [class.playing]="channel.channelId === playingChannelId()"
-              [title]="channel.channelId === playingChannelId() ? 'Stop' : 'Preview in the player'"
-              [attr.aria-label]="(channel.channelId === playingChannelId() ? 'Stop ' : 'Preview ') + channel.channelName"
-              (click)="play.emit(channel)"
-            >
-              {{ channel.channelId === playingChannelId() ? '■' : '▶' }}
-            </button>
-            <span class="logo">
-              @let logo = resolveLogo(channel);
-              @if (logo) {
-                <img [src]="logo" alt="" loading="lazy" (error)="hideBrokenLogo($event)" />
-              }
-            </span>
-            <span class="main">
-              <span class="name">{{ channel.customName || channel.channelName }}</span>
-              <span class="meta mono">{{ channel.channelId }}{{ channel.countryId ? ' · ' + channel.countryId : '' }}</span>
-            </span>
-            @if (isClosed(channel)) {
-              <span class="badge badge-closed">closed</span>
-            }
-          </li>
-        } @empty {
-          <li class="muted empty">
-            {{ search() ? 'No channels match "' + search() + '".' : 'No channels found.' }}
-          </li>
-        }
-      </ul>
+      @if (error()) {
+        <p class="alert alert-error">{{ error() }}</p>
+      }
 
-      @if (total() > 0) {
-        <div class="pagination">
-          @if (loadingMore()) {
-            <span class="muted">Loading more…</span>
-          } @else if (hasMore()) {
-            <span class="muted">Showing {{ channels().length }} of {{ total() }} · scroll for more</span>
-          } @else {
-            <span class="muted">All {{ total() }} channels loaded</span>
+      @if (loading() && channels().length === 0) {
+        <p class="muted empty">Loading…</p>
+      } @else {
+        <ul class="rows" aria-label="Channels">
+          @for (channel of channels(); track channel.channelId) {
+            <li class="row">
+              <label class="device-check" title="Expose on this device">
+                <input type="checkbox" [checked]="isChecked(channel)" (change)="toggleChannel(channel, $event)" />
+              </label>
+              <button
+                type="button"
+                class="play-button"
+                [class.playing]="channel.channelId === playingChannelId()"
+                [title]="channel.channelId === playingChannelId() ? 'Stop' : 'Preview in the player'"
+                [attr.aria-label]="(channel.channelId === playingChannelId() ? 'Stop ' : 'Preview ') + channel.channelName"
+                (click)="play.emit(channel)"
+              >
+                {{ channel.channelId === playingChannelId() ? '■' : '▶' }}
+              </button>
+              <span class="logo">
+                @let logo = resolveLogo(channel);
+                @if (logo) {
+                  <img [src]="logo" alt="" loading="lazy" (error)="hideBrokenLogo($event)" />
+                }
+              </span>
+              <span class="main">
+                <span class="name">{{ channel.customName || channel.channelName }}</span>
+                <span class="meta mono">{{ channel.channelId }}{{ channel.countryId ? ' · ' + channel.countryId : '' }}</span>
+              </span>
+              @if (isClosed(channel)) {
+                <span class="badge badge-closed">closed</span>
+              }
+            </li>
+          } @empty {
+            <li class="muted empty">
+              {{
+                search()
+                  ? 'No channels match "' + search() + '".'
+                  : showUnassigned()
+                    ? 'No more channels to add.'
+                    : 'No channels assigned yet — use "Show unassigned" to add some.'
+              }}
+            </li>
           }
-        </div>
+        </ul>
+
+        @if (total() > 0) {
+          <div class="pagination">
+            @if (loadingMore()) {
+              <span class="muted">Loading more…</span>
+            } @else if (hasMore()) {
+              <span class="muted">Showing {{ channels().length }} of {{ total() }} · scroll for more</span>
+            } @else {
+              <span class="muted">All {{ total() }} channels loaded</span>
+            }
+          </div>
+        }
       }
     }
   </div>

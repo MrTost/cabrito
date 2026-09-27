@@ -36,6 +36,9 @@ export class ChannelService {
     }
     if (query.device) {
       params = params.set('device', query.device);
+      if (query.deviceMode) {
+        params = params.set('deviceMode', query.deviceMode);
+      }
     }
     return this.http.get<ChannelListResult>(this.baseUrl, { params });
   }

@@ -1,13 +1,19 @@
 <h1 class="visually-hidden">Manage devices and their channels</h1>
 
 <div class="workspace">
+  <app-device-manager-panel
+    class="area-devices"
+    [devices]="devices()"
+    [selectedId]="selectedDevice()?.deviceId ?? null"
+    (selected)="selectDevice($event)"
+    (changed)="reloadDevices()"
+  />
+  <app-player-panel class="area-player" [source]="playing()" (stop)="playing.set(null)" />
   <app-device-channel-panel
     class="area-channels"
-    [devices]="devices()"
+    [device]="selectedDevice()"
     [playingChannelId]="playing()?.channelId ?? null"
     (play)="togglePlay($event)"
   />
-  <app-player-panel class="area-player" [source]="playing()" (stop)="playing.set(null)" />
-  <app-device-manager-panel class="area-devices" [devices]="devices()" (changed)="reloadDevices()" />
   <app-log-panel class="area-log" />
 </div>

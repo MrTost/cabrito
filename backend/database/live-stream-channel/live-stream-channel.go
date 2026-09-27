@@ -188,12 +188,16 @@ type ListParams struct {
 	// HasSources is "" (no filter), "true" (only channels with at least one
 	// source) or "false" (only channels with none).
 	HasSources string
-	// Device is "" (no filter) or a device id: only channels assigned to it.
+	// Device is "" (no filter) or a device id, filtered per DeviceMode.
 	Device string
-	Sort   string // one of listSortColumns' keys; defaults to "name"
-	Dir    string // "asc" or "desc"; defaults to "asc"
-	Limit  int
-	Offset int
+	// DeviceMode is "" or "assigned" (channel must be assigned to Device) or
+	// "unassigned" (channel must NOT be assigned to Device). Ignored when
+	// Device is "".
+	DeviceMode string
+	Sort       string // one of listSortColumns' keys; defaults to "name"
+	Dir        string // "asc" or "desc"; defaults to "asc"
+	Limit      int
+	Offset     int
 }
 
 // List returns a page of channels matching the given filters, plus the total
@@ -216,7 +220,7 @@ func (db *Persist) List(params ListParams) ([]types.LiveStreamChannel, int, erro
 
 	rows, err := db.pool.Query(ctx, query,
 		params.Search, params.Country, params.Category, params.HasSources,
-		params.Limit, params.Offset, params.Device)
+		params.Limit, params.Offset, params.Device, params.DeviceMode)
 	if err != nil {
 		return nil, 0, err
 	}

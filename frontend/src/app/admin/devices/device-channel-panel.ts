@@ -1,6 +1,6 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
-import { debounceTime, distinctUntilChanged, skip } from 'rxjs';
+import { debounceTime, distinctUntilChanged, forkJoin, skip } from 'rxjs';
 
 import {
   CategoryOption,
@@ -18,10 +18,10 @@ const PAGE_SIZE = 50;
 /** Start loading the next page once the scroller has this many px left. */
 const SCROLL_THRESHOLD_PX = 200;
 
-/** Browses the channel catalog and assigns/unassigns channels to whichever
- * device is currently picked, via a checkbox per row. Channel CRUD itself
- * lives on the Manage page — this panel is read-only about the channel
- * details, only touching the channel<->device link. */
+/** Browses the channel catalog and marks which ones should be assigned to
+ * the selected device via a checkbox per row; nothing is sent to the server
+ * until Save. Channel CRUD itself lives on the Manage page — this panel only
+ * ever touches the channel<->device link. */
 @Component({
   selector: 'app-device-channel-panel',
   templateUrl: './device-channel-panel.html',
@@ -30,7 +30,7 @@ const SCROLL_THRESHOLD_PX = 200;
 export class DeviceChannelPanel {
   private readonly channelService = inject(ChannelService);
 
-  devices = input<LiveStreamDevice[]>([]);
+  device = input<LiveStreamDevice | null>(null);
   playingChannelId = input<string | null>(null);
   play = output<LiveStreamChannel>();
 
@@ -47,15 +47,19 @@ export class DeviceChannelPanel {
   dir = signal<SortDir>('asc');
   page = signal(1);
 
-  /** Which device the per-row checkboxes assign channels to; '' hides the
-   * checkbox column until one is picked. */
-  deviceContext = signal('');
-  /** When true, narrows the list to only channels already assigned to the
-   * current device context, for reviewing an existing roster. */
-  deviceOnly = signal(false);
+  /** When true, browses channels NOT assigned to the device (candidates to
+   * add) instead of its current roster. */
+  showUnassigned = signal(false);
+
+  /** Channels marked (but not yet saved) to add/remove from the device.
+   * Cleared on save, on discard, or when the selected device changes. */
+  pendingAdd = signal<Set<string>>(new Set());
+  pendingRemove = signal<Set<string>>(new Set());
+  hasPendingChanges = computed(() => this.pendingAdd().size > 0 || this.pendingRemove().size > 0);
 
   loading = signal(false);
   loadingMore = signal(false);
+  saving = signal(false);
   error = signal('');
 
   hasMore = computed(() => this.channels().length < this.total());
@@ -68,24 +72,43 @@ export class DeviceChannelPanel {
     this.channelService.listCountries().subscribe({ next: (countries) => this.countries.set(countries) });
     this.channelService.listCategories().subscribe({ next: (categories) => this.categories.set(categories) });
 
-    this.reset();
+    effect(() => {
+      const device = this.device();
+      untracked(() => {
+        this.showUnassigned.set(false);
+        this.pendingAdd.set(new Set());
+        this.pendingRemove.set(new Set());
+        this.channels.set([]);
+        this.total.set(0);
+        this.error.set('');
+        if (device) {
+          this.reset();
+        }
+      });
+    });
   }
 
   private currentFilters() {
+    const device = this.device();
     return {
       search: this.search(),
       country: this.country(),
       category: this.category(),
       hasSources: this.hasSources(),
-      device: this.deviceOnly() ? this.deviceContext() : '',
+      device: device?.deviceId ?? '',
+      deviceMode: this.showUnassigned() ? ('unassigned' as const) : ('assigned' as const),
       sort: this.sort(),
       dir: this.dir()
     };
   }
 
   /** Reloads from page 1, replacing the list — call whenever a filter,
-   * search term or sort changes. */
+   * search term, the unassigned toggle, or the selected device changes. */
   reset(): void {
+    if (!this.device()) {
+      return;
+    }
+
     this.page.set(1);
     this.loading.set(true);
     this.error.set('');
@@ -104,7 +127,7 @@ export class DeviceChannelPanel {
 
   /** Appends the next page. Called when the list is scrolled near the bottom. */
   loadMore(): void {
-    if (this.loading() || this.loadingMore() || !this.hasMore()) {
+    if (!this.device() || this.loading() || this.loadingMore() || !this.hasMore()) {
       return;
     }
 
@@ -161,52 +184,90 @@ export class DeviceChannelPanel {
     this.reset();
   }
 
-  onDeviceContextChange(event: Event): void {
-    this.deviceContext.set((event.target as HTMLSelectElement).value);
-    this.deviceOnly.set(false);
+  toggleUnassigned(): void {
+    this.showUnassigned.update((value) => !value);
     this.reset();
   }
 
-  toggleDeviceOnly(): void {
-    this.deviceOnly.update((value) => !value);
-    this.reset();
-  }
-
-  isInDeviceContext(channel: LiveStreamChannel): boolean {
-    const deviceId = this.deviceContext();
+  /** Whether `channel` should show as checked right now, folding in any
+   * not-yet-saved change. */
+  isChecked(channel: LiveStreamChannel): boolean {
+    if (this.pendingRemove().has(channel.channelId)) {
+      return false;
+    }
+    if (this.pendingAdd().has(channel.channelId)) {
+      return true;
+    }
+    const deviceId = this.device()?.deviceId;
     return !!deviceId && (channel.deviceIds ?? []).includes(deviceId);
   }
 
-  /** Adds or removes `channel` from the current device context. Only called
-   * while a device context is selected, so the checkbox is visible. */
-  toggleChannelDevice(channel: LiveStreamChannel, event: Event): void {
+  /** Marks `channel` to be added/removed on the next Save — nothing is sent
+   * to the server yet. */
+  toggleChannel(channel: LiveStreamChannel, event: Event): void {
     event.stopPropagation();
-    const deviceId = this.deviceContext();
+    const deviceId = this.device()?.deviceId;
+    if (!deviceId) {
+      return;
+    }
+
     const checked = (event.target as HTMLInputElement).checked;
+    const wasAssigned = (channel.deviceIds ?? []).includes(deviceId);
 
-    const request = checked
-      ? this.channelService.addDevice(channel.channelId, deviceId)
-      : this.channelService.removeDevice(channel.channelId, deviceId);
-
-    request.subscribe({
-      next: () => {
-        this.channels.update((channels) =>
-          channels.map((c) => {
-            if (c.channelId !== channel.channelId) {
-              return c;
-            }
-            const deviceIds = checked
-              ? [...(c.deviceIds ?? []), deviceId]
-              : (c.deviceIds ?? []).filter((id) => id !== deviceId);
-            return { ...c, deviceIds };
-          })
-        );
-        if (this.deviceOnly() && !checked) {
-          this.reset();
-        }
-      },
-      error: (err) => this.error.set(errorMessage(err, 'Failed to update device assignment'))
+    this.pendingAdd.update((set) => {
+      const next = new Set(set);
+      if (checked && !wasAssigned) {
+        next.add(channel.channelId);
+      } else {
+        next.delete(channel.channelId);
+      }
+      return next;
     });
+    this.pendingRemove.update((set) => {
+      const next = new Set(set);
+      if (!checked && wasAssigned) {
+        next.add(channel.channelId);
+      } else {
+        next.delete(channel.channelId);
+      }
+      return next;
+    });
+  }
+
+  /** Sends every pending add/remove to the server in one batch, then
+   * reloads the current view. */
+  save(): void {
+    const deviceId = this.device()?.deviceId;
+    if (!deviceId || this.saving() || !this.hasPendingChanges()) {
+      return;
+    }
+
+    const adds = [...this.pendingAdd()];
+    const removes = [...this.pendingRemove()];
+
+    this.saving.set(true);
+    this.error.set('');
+
+    forkJoin([
+      ...adds.map((channelId) => this.channelService.addDevice(channelId, deviceId)),
+      ...removes.map((channelId) => this.channelService.removeDevice(channelId, deviceId))
+    ]).subscribe({
+      next: () => {
+        this.pendingAdd.set(new Set());
+        this.pendingRemove.set(new Set());
+        this.saving.set(false);
+        this.reset();
+      },
+      error: (err) => {
+        this.error.set(errorMessage(err, 'Failed to save device assignment'));
+        this.saving.set(false);
+      }
+    });
+  }
+
+  discard(): void {
+    this.pendingAdd.set(new Set());
+    this.pendingRemove.set(new Set());
   }
 
   isClosed(channel: LiveStreamChannel): boolean {
