@@ -153,14 +153,17 @@ func scrapeChannelLinks(ctx context.Context, client *http.Client, deps TaskDeps,
 			continue
 		}
 
-		if !verifyPlaylist(ctx, client, streamUrl, site.UserAgent, referer) {
+		check := checkStream(ctx, client, streamUrl, func(req *http.Request) {
+			applyScraperHeaders(req, site.UserAgent, referer)
+		})
+		if !check.OK {
 			logger.Printf("%s: playlist did not verify, skipping", link.name)
 			verifyFailed++
 			skipped++
 			continue
 		}
 
-		if err := saveSource(deps, site.ProviderId, pageUrl, link.name, streamUrl, site.UserAgent, referer); err != nil {
+		if err := saveSource(deps, site.ProviderId, pageUrl, link.name, streamUrl, site.UserAgent, referer, check); err != nil {
 			logger.Printf("%s: failed to save: %v", link.name, err)
 			saveFailed++
 			skipped++
@@ -191,31 +194,7 @@ func extractM3U8(body string) string {
 	return m3u8Pattern.FindString(unescapeJSString(body))
 }
 
-// verifyPlaylist confirms the extracted URL is actually a live, fetchable
-// HLS playlist right now, rather than trusting the regex match blindly.
-func verifyPlaylist(ctx context.Context, client *http.Client, streamUrl, userAgent, referer string) bool {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, streamUrl, nil)
-	if err != nil {
-		return false
-	}
-	applyScraperHeaders(req, userAgent, referer)
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return false
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return false
-	}
-
-	prefix := make([]byte, 7)
-	n, _ := io.ReadFull(resp.Body, prefix)
-	return string(prefix[:n]) == "#EXTM3U"
-}
-
-func saveSource(deps TaskDeps, providerId, pageUrl, name, streamUrl, userAgent, referer string) error {
+func saveSource(deps TaskDeps, providerId, pageUrl, name, streamUrl, userAgent, referer string, check StreamCheck) error {
 	slug := strings.TrimSuffix(path.Base(pageUrl), ".html")
 	if slug == "" || slug == "." || slug == "/" {
 		return fmt.Errorf("could not derive a slug from %s", pageUrl)
@@ -245,6 +224,8 @@ func saveSource(deps TaskDeps, providerId, pageUrl, name, streamUrl, userAgent, 
 			"Host":       {parsed.Host},
 		},
 		SourceQuery: parsed.Query(),
+		Resolution:  check.Resolution,
+		LatencyMs:   check.LatencyMs,
 	}
 
 	return deps.LiveSources.ImportUpsert(&source)

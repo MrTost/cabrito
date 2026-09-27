@@ -278,7 +278,9 @@ func (db *Persist) ImportUpsert(source *types.LiveStreamSource) error {
 		source.SourceFile,
 		headersJson,
 		queryJson,
-		source.SourceStreamKey)
+		source.SourceStreamKey,
+		source.Resolution,
+		nullIfZero(source.LatencyMs))
 	if err != nil {
 		log.Printf("Error importing the source: %s", err)
 		return err
@@ -321,7 +323,9 @@ func (db *Persist) ImportUpsertPreserveChannel(source *types.LiveStreamSource) e
 		source.SourceFile,
 		headersJson,
 		queryJson,
-		source.SourceStreamKey)
+		source.SourceStreamKey,
+		source.Resolution,
+		nullIfZero(source.LatencyMs))
 	if err != nil {
 		log.Printf("Error importing the source: %s", err)
 		return err
@@ -545,4 +549,13 @@ func (db *Persist) DeleteByChannelId(channelId string) (int64, error) {
 	}
 
 	return tag.RowsAffected(), nil
+}
+
+// nullIfZero returns nil for a zero latency, so "not measured" is stored as
+// SQL NULL rather than a misleading literal 0ms.
+func nullIfZero(latencyMs int) *int {
+	if latencyMs == 0 {
+		return nil
+	}
+	return &latencyMs
 }

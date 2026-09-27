@@ -22,5 +22,9 @@ type LiveStreamSource struct {
 	SourceQuery     url.Values
 	SourceStreamKey map[string]string
 	Resolution      string
-	ScanStatus      string
+	// LatencyMs is how long the last successful ingestion-time verify
+	// request took to respond, in milliseconds — a cheap per-source signal
+	// for ranking when a channel has more than one.
+	LatencyMs  int
+	ScanStatus string
 }

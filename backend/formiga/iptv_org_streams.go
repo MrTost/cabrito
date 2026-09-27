@@ -6,7 +6,6 @@ import (
 	"cabrito/types"
 	"context"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"regexp"
@@ -24,8 +23,10 @@ import (
 // "48Hours.us") doesn't match the id scheme the iptv-org-database task
 // generates (e.g. "Us48Hours"), so entries are matched by recomputing that
 // same normalized id from the file's country and a cleaned-up display name.
-// When that doesn't resolve to an existing channel, the source is still
-// saved — with no channel_id — as long as it verifiably plays, for manual
+// Every entry — matched or not — is only saved if it verifiably plays right
+// now; public stream lists have a real dead-link rate, and there's no
+// existing channel record to have already vetted a matched one either. An
+// unmatched-but-working entry is saved with no channel_id, for manual
 // linking later (see the Sources page's "Without a channel only" filter).
 // Once a source has a channel_id, later runs never change it.
 func runIptvOrgStreamsIngest(ctx context.Context, logger *log.Logger, deps TaskDeps) error {
@@ -59,6 +60,10 @@ func ingestIptvOrgStreamsSite(ctx context.Context, client *http.Client, deps Tas
 	}
 
 	base := strings.TrimRight(site.BaseUrl, "/")
+	// A short, separate timeout for per-stream verify checks: the outer
+	// client's 30s is sized for fetching the (small) playlist files, not
+	// for thousands of one-off checks against arbitrary public hosts.
+	verifyClient := &http.Client{Timeout: 6 * time.Second}
 
 	var keepIds []string
 	var matched, unmatchedSaved, dead, skipped int
@@ -80,7 +85,7 @@ func ingestIptvOrgStreamsSite(ctx context.Context, client *http.Client, deps Tas
 				return err
 			}
 
-			kept, isMatch, isDead, err := ingestStreamEntry(ctx, deps, site.ProviderId, country, &entry)
+			kept, isMatch, isDead, err := ingestStreamEntry(ctx, deps, site.ProviderId, country, &entry, verifyClient)
 			if err != nil {
 				logger.Printf("%s: %v", country, err)
 			}
@@ -116,7 +121,7 @@ func ingestIptvOrgStreamsSite(ctx context.Context, client *http.Client, deps Tas
 // kept (empty if the entry was skipped or dead), whether it matched an
 // existing channel, and whether it was dropped specifically for failing
 // verification (as opposed to being merely malformed).
-func ingestStreamEntry(ctx context.Context, deps TaskDeps, providerId, country string, entry *types.ImportedChannel) (kept string, isMatch bool, isDead bool, err error) {
+func ingestStreamEntry(ctx context.Context, deps TaskDeps, providerId, country string, entry *types.ImportedChannel, verifyClient *http.Client) (kept string, isMatch bool, isDead bool, err error) {
 	if entry.StreamUrl == "" {
 		return "", false, false, nil
 	}
@@ -133,18 +138,23 @@ func ingestStreamEntry(ctx context.Context, deps TaskDeps, providerId, country s
 		return "", false, false, fmt.Errorf("%s: checking channel %s: %w", name, channelId, err)
 	}
 
+	// Save it only if it actually plays right now — public stream lists have
+	// a real dead-link rate, and a matched entry hasn't been vetted by
+	// anything else either, so it gets the same check as an unmatched one.
+	check := checkStream(ctx, verifyClient, entry.StreamUrl, func(req *http.Request) {
+		applyStreamEntryHeaders(req, entry.Headers)
+	})
+	if !check.OK {
+		return "", false, true, nil
+	}
+
 	if !exists {
-		// No channel to back this one up, so only keep it if it actually
-		// plays right now.
-		if !verifyStream(ctx, entry.StreamUrl, entry.Headers) {
-			return "", false, true, nil
-		}
 		channelId = ""
 	}
 
 	sourceId := hashSourceId(providerId, entry.StreamUrl)
 
-	source, err := buildStreamSource(sourceId, channelId, providerId, name, entry)
+	source, err := buildStreamSource(sourceId, channelId, providerId, name, entry, check)
 	if err != nil {
 		return "", false, false, fmt.Errorf("%s: %w", name, err)
 	}
@@ -173,7 +183,7 @@ func cleanStreamName(name string) string {
 	return strings.TrimSpace(name)
 }
 
-func buildStreamSource(sourceId, channelId, providerId, name string, entry *types.ImportedChannel) (types.LiveStreamSource, error) {
+func buildStreamSource(sourceId, channelId, providerId, name string, entry *types.ImportedChannel, check StreamCheck) (types.LiveStreamSource, error) {
 	sourceUrl, sourceFile, query, err := splitStreamUrl(entry.StreamUrl)
 	if err != nil {
 		return types.LiveStreamSource{}, fmt.Errorf("parsing stream url: %w", err)
@@ -194,37 +204,28 @@ func buildStreamSource(sourceId, channelId, providerId, name string, entry *type
 		SourceFile:    sourceFile,
 		SourceHeaders: headers,
 		SourceQuery:   query,
+		Resolution:    check.Resolution,
+		LatencyMs:     check.LatencyMs,
 	}, nil
 }
 
-// verifyStream confirms an unmatched entry's URL is actually a live,
-// fetchable HLS playlist before it's saved with no channel. This is a much
-// lighter check than the html scraper's retrying verifier: these are
-// one-shot checks against thousands of arbitrary public hosts, not a
-// handful of known, retry-worthy targets.
-func verifyStream(ctx context.Context, streamUrl string, headers http.Header) bool {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, streamUrl, nil)
-	if err != nil {
-		return false
-	}
+// applyStreamEntryHeaders sets whatever headers the M3U entry itself
+// specified (via #EXTVLCOPT or the "url|headers" convention); when it
+// specified none, it falls back to defaults some streaming servers require
+// to not reject a bare request outright. These are one-off public URLs with
+// no known referring page, so a self-referencing Referer is the least wrong
+// guess available, not a third party's.
+func applyStreamEntryHeaders(req *http.Request, headers http.Header) {
 	if len(headers) > 0 {
-		req.Header = headers
-	} else {
+		req.Header = headers.Clone()
+	}
+	if req.Header.Get("User-Agent") == "" {
 		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
 	}
-
-	client := &http.Client{Timeout: 6 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return false
+	if req.Header.Get("Referer") == "" {
+		req.Header.Set("Referer", req.URL.Scheme+"://"+req.URL.Host+"/")
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return false
+	if req.Header.Get("Accept") == "" {
+		req.Header.Set("Accept", "*/*")
 	}
-
-	prefix := make([]byte, 7)
-	n, _ := io.ReadFull(resp.Body, prefix)
-	return string(prefix[:n]) == "#EXTM3U"
 }
