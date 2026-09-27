@@ -14,13 +14,31 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// ListSources handles GET /api/admin/sources?search=&channelId=&unassigned=
+// ListSources handles
+// GET /api/admin/sources?search=&channelId=&unassigned=&page=&pageSize=
 func (api *AdminApi) ListSources(w http.ResponseWriter, r *http.Request) {
-	search := r.URL.Query().Get("search")
-	channelId := r.URL.Query().Get("channelId")
-	unassigned := r.URL.Query().Get("unassigned") == "true"
+	query := r.URL.Query()
 
-	sources, err := api.db.LiveStreamSource.List(search, channelId, unassigned)
+	search := query.Get("search")
+	channelId := query.Get("channelId")
+	unassigned := query.Get("unassigned") == "true"
+
+	page, err := positiveIntParam(query, "page", 1)
+	if err != nil {
+		http.Error(w, "page must be a positive integer", http.StatusBadRequest)
+		return
+	}
+
+	pageSize, err := positiveIntParam(query, "pageSize", defaultPageSize)
+	if err != nil {
+		http.Error(w, "pageSize must be a positive integer", http.StatusBadRequest)
+		return
+	}
+	if pageSize > maxPageSize {
+		pageSize = maxPageSize
+	}
+
+	sources, total, err := api.db.LiveStreamSource.List(search, channelId, unassigned, pageSize, (page-1)*pageSize)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -30,7 +48,14 @@ func (api *AdminApi) ListSources(w http.ResponseWriter, r *http.Request) {
 		sources = []types.LiveStreamSourceDto{}
 	}
 
-	writeJson(w, sources)
+	writeJson(w, sourceListResult{Items: sources, Total: total, Page: page, PageSize: pageSize})
+}
+
+type sourceListResult struct {
+	Items    []types.LiveStreamSourceDto `json:"items"`
+	Total    int                         `json:"total"`
+	Page     int                         `json:"page"`
+	PageSize int                         `json:"pageSize"`
 }
 
 // GetSource handles GET /api/admin/sources/{sourceId}

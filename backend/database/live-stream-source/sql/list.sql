@@ -11,7 +11,8 @@ select source_id,
        COALESCE(source_url, '')      as source_url,
        COALESCE(source_file, '')     as source_file,
        COALESCE(resolution, '')      as resolution,
-       COALESCE(scan_status, '')     as scan_status
+       COALESCE(scan_status, '')     as scan_status,
+       count(*) over ()              as total_count
 from cabrito.live_stream_source
 where ($1 = ''
        or source_id ilike '%' || $1 || '%'
@@ -20,3 +21,4 @@ where ($1 = ''
   and ($2 = '' or channel_id = $2)
   and ($3 = false or channel_id is null)
 order by channel_name, source_id
+limit $4 offset $5

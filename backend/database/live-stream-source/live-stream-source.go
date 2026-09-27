@@ -417,18 +417,21 @@ func (db *Persist) GetDto(sourceId string) (types.LiveStreamSourceDto, error) {
 //go:embed sql/list.sql
 var sqlList string
 
-// List returns sources matching search/channelId. When unassigned is true,
-// only sources with no channel_id are returned (channelId is ignored).
-func (db *Persist) List(search, channelId string, unassigned bool) ([]types.LiveStreamSourceDto, error) {
+// List returns a page of sources matching search/channelId, plus the total
+// number that match (ignoring limit/offset), for pagination. When unassigned
+// is true, only sources with no channel_id are returned (channelId is
+// ignored).
+func (db *Persist) List(search, channelId string, unassigned bool, limit, offset int) ([]types.LiveStreamSourceDto, int, error) {
 	ctx := context.Background()
 
-	rows, err := db.pool.Query(ctx, sqlList, search, channelId, unassigned)
+	rows, err := db.pool.Query(ctx, sqlList, search, channelId, unassigned, limit, offset)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
 	var sources []types.LiveStreamSourceDto
+	var total int
 
 	for rows.Next() {
 		var source types.LiveStreamSourceDto
@@ -447,18 +450,19 @@ func (db *Persist) List(search, channelId string, unassigned bool) ([]types.Live
 			&source.SourceUrl,
 			&source.SourceFile,
 			&source.Resolution,
-			&source.ScanStatus); err != nil {
-			return nil, err
+			&source.ScanStatus,
+			&total); err != nil {
+			return nil, 0, err
 		}
 
 		sources = append(sources, source)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	return sources, nil
+	return sources, total, nil
 }
 
 //go:embed sql/insert.sql

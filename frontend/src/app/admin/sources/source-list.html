@@ -65,4 +65,16 @@
       }
     </tbody>
   </table>
+
+  @if (total() > 0) {
+    <div class="pagination">
+      @if (loadingMore()) {
+        <span class="muted">Loading more…</span>
+      } @else if (hasMore()) {
+        <span class="muted">Showing {{ sources().length }} of {{ total() }} · scroll for more</span>
+      } @else {
+        <span class="muted">All {{ total() }} sources loaded</span>
+      }
+    </div>
+  }
 }

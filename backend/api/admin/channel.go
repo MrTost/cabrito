@@ -127,7 +127,9 @@ func (api *AdminApi) GetChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sources, err := api.db.LiveStreamSource.List("", channelId, false)
+	// A single channel having more than 1000 sources is unrealistic, so this
+	// is effectively "all of them" without needing real pagination here.
+	sources, _, err := api.db.LiveStreamSource.List("", channelId, false, 1000, 0)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

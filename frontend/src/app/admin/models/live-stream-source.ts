@@ -14,3 +14,10 @@ export interface LiveStreamSource {
   resolution?: string;
   scanStatus?: string;
 }
+
+export interface SourceListResult {
+  items: LiveStreamSource[];
+  total: number;
+  page: number;
+  pageSize: number;
+}

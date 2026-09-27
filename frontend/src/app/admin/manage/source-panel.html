@@ -2,17 +2,22 @@
   <header class="panel-header">
     <h2>
       Sources
-      @if (channel(); as channel) {
+      @if (showUnassigned()) {
+        <span class="muted">· Unassigned</span>
+      } @else if (channel(); as channel) {
         <span class="muted">· {{ channel.customName || channel.channelName }}</span>
       }
     </h2>
-    @if (channel()) {
+    <button type="button" class="btn btn-small" [class.active]="showUnassigned()" (click)="toggleUnassigned()">
+      {{ showUnassigned() ? 'Show selected channel' : 'Show unassigned' }}
+    </button>
+    @if (channel() || showUnassigned()) {
       <button type="button" class="btn btn-small btn-primary" (click)="startAdd()">+ Add</button>
     }
   </header>
 
-  <div class="panel-body">
-    @if (!channel()) {
+  <div class="panel-body" (scroll)="onScroll($event)">
+    @if (!showUnassigned() && !channel()) {
       <p class="muted empty">Select a channel to see its sources.</p>
     } @else {
       @if (editingId() !== null) {
@@ -120,9 +125,23 @@
               </span>
             </li>
           } @empty {
-            <li class="muted empty">This channel has no sources yet.</li>
+            <li class="muted empty">
+              {{ showUnassigned() ? 'No unassigned sources.' : 'This channel has no sources yet.' }}
+            </li>
           }
         </ul>
+
+        @if (total() > 0) {
+          <div class="pagination">
+            @if (loadingMore()) {
+              <span class="muted">Loading more…</span>
+            } @else if (hasMore()) {
+              <span class="muted">Showing {{ sources().length }} of {{ total() }} · scroll for more</span>
+            } @else {
+              <span class="muted">All {{ total() }} sources loaded</span>
+            }
+          </div>
+        }
       }
     }
   </div>

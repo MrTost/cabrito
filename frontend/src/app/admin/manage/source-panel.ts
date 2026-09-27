@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormField, form, required } from '@angular/forms/signals';
 import { Subscription } from 'rxjs';
 
@@ -7,6 +7,10 @@ import { LiveStreamSource } from '../models/live-stream-source';
 import { SourceService } from '../services/source.service';
 import { ConfirmButton } from '../shared/confirm-button';
 import { errorMessage } from '../shared/error-message';
+
+const PAGE_SIZE = 50;
+/** Start loading the next page once the scroller has this many px left. */
+const SCROLL_THRESHOLD_PX = 200;
 
 @Component({
   selector: 'app-source-panel',
@@ -24,8 +28,17 @@ export class SourcePanel {
   removed = output<LiveStreamSource>();
 
   sources = signal<LiveStreamSource[]>([]);
+  total = signal(0);
+  page = signal(1);
   loading = signal(false);
+  loadingMore = signal(false);
   error = signal('');
+  /** When true, shows sources with no channel_id instead of the selected
+   * channel's — e.g. ones the site-scraper or iptv-org-streams saved but
+   * couldn't confidently match, waiting to be linked by hand. */
+  showUnassigned = signal(false);
+
+  hasMore = computed(() => this.sources().length < this.total());
 
   /** null = form closed, '' = adding a new source, otherwise the id being edited */
   editingId = signal<string | null>(null);
@@ -44,36 +57,87 @@ export class SourcePanel {
   constructor() {
     effect(() => {
       const channel = this.channel();
+      const unassigned = this.showUnassigned();
       untracked(() => {
         this.editingId.set(null);
         this.sources.set([]);
+        this.total.set(0);
         this.error.set('');
-        if (channel) {
-          this.load();
+        if (unassigned || channel) {
+          this.reset();
         }
       });
     });
   }
 
-  load(): void {
+  toggleUnassigned(): void {
+    this.showUnassigned.update((value) => !value);
+  }
+
+  /** Reloads from page 1, replacing the list — call whenever the selected
+   * channel or the unassigned toggle changes. */
+  reset(): void {
+    const unassigned = this.showUnassigned();
     const channel = this.channel();
-    if (!channel) {
+    if (!unassigned && !channel) {
       return;
     }
 
     this.request?.unsubscribe();
+    this.page.set(1);
     this.loading.set(true);
     this.error.set('');
-    this.request = this.sourceService.list('', channel.channelId).subscribe({
-      next: (sources) => {
-        this.sources.set(sources);
-        this.loading.set(false);
-      },
-      error: (err) => {
-        this.error.set(errorMessage(err, 'Failed to load sources'));
-        this.loading.set(false);
-      }
-    });
+    this.request = this.sourceService
+      .list('', unassigned ? '' : channel!.channelId, unassigned, 1, PAGE_SIZE)
+      .subscribe({
+        next: (result) => {
+          this.sources.set(result.items);
+          this.total.set(result.total);
+          this.loading.set(false);
+        },
+        error: (err) => {
+          this.error.set(errorMessage(err, 'Failed to load sources'));
+          this.loading.set(false);
+        }
+      });
+  }
+
+  /** Appends the next page. Called when the list is scrolled near the bottom. */
+  loadMore(): void {
+    if (this.loading() || this.loadingMore() || !this.hasMore()) {
+      return;
+    }
+
+    const unassigned = this.showUnassigned();
+    const channel = this.channel();
+    if (!unassigned && !channel) {
+      return;
+    }
+
+    const nextPage = this.page() + 1;
+    this.loadingMore.set(true);
+    this.sourceService
+      .list('', unassigned ? '' : channel!.channelId, unassigned, nextPage, PAGE_SIZE)
+      .subscribe({
+        next: (result) => {
+          this.sources.update((sources) => [...sources, ...result.items]);
+          this.total.set(result.total);
+          this.page.set(nextPage);
+          this.loadingMore.set(false);
+        },
+        error: (err) => {
+          this.error.set(errorMessage(err, 'Failed to load more sources'));
+          this.loadingMore.set(false);
+        }
+      });
+  }
+
+  onScroll(event: Event): void {
+    const element = event.target as HTMLElement;
+    const remaining = element.scrollHeight - element.scrollTop - element.clientHeight;
+    if (remaining < SCROLL_THRESHOLD_PX) {
+      this.loadMore();
+    }
   }
 
   startAdd(): void {
@@ -126,7 +190,7 @@ export class SourcePanel {
       next: () => {
         this.saving.set(false);
         this.editingId.set(null);
-        this.load();
+        this.reset();
       },
       error: (err) => {
         this.formError.set(errorMessage(err, 'Failed to save source'));
@@ -142,7 +206,7 @@ export class SourcePanel {
           this.editingId.set(null);
         }
         this.removed.emit(source);
-        this.load();
+        this.reset();
       },
       error: (err) => this.error.set(errorMessage(err, 'Failed to delete source'))
     });

@@ -2,15 +2,21 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { LiveStreamSource } from '../models/live-stream-source';
+import { LiveStreamSource, SourceListResult } from '../models/live-stream-source';
 
 @Injectable({ providedIn: 'root' })
 export class SourceService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = '/api/admin/sources';
 
-  list(search: string, channelId?: string, unassigned?: boolean): Observable<LiveStreamSource[]> {
-    let params = new HttpParams();
+  list(
+    search: string,
+    channelId?: string,
+    unassigned?: boolean,
+    page = 1,
+    pageSize = 50
+  ): Observable<SourceListResult> {
+    let params = new HttpParams().set('page', page).set('pageSize', pageSize);
     if (search) {
       params = params.set('search', search);
     }
@@ -20,7 +26,7 @@ export class SourceService {
     if (unassigned) {
       params = params.set('unassigned', 'true');
     }
-    return this.http.get<LiveStreamSource[]>(this.baseUrl, { params });
+    return this.http.get<SourceListResult>(this.baseUrl, { params });
   }
 
   get(sourceId: string): Observable<LiveStreamSource> {
