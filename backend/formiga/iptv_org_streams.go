@@ -66,7 +66,8 @@ func ingestIptvOrgStreamsSite(ctx context.Context, client *http.Client, deps Tas
 	verifyClient := &http.Client{Timeout: 6 * time.Second}
 
 	var keepIds []string
-	var matched, unmatchedSaved, dead, skipped int
+	var processed, matched, unmatchedSaved, dead, skipped int
+	progress := newProgressTicker()
 
 	for _, country := range site.Countries {
 		if err := ctx.Err(); err != nil {
@@ -80,7 +81,11 @@ func ingestIptvOrgStreamsSite(ctx context.Context, client *http.Client, deps Tas
 			continue
 		}
 
-		for _, entry := range live_stream.ParseM3U(body) {
+		entries := live_stream.ParseM3U(body)
+		logger.Printf("%s: %s: verifying %d entries", site.Name, country, len(entries))
+
+		countryProcessed := 0
+		for _, entry := range entries {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -90,6 +95,8 @@ func ingestIptvOrgStreamsSite(ctx context.Context, client *http.Client, deps Tas
 				logger.Printf("%s: %v", country, err)
 			}
 
+			processed++
+			countryProcessed++
 			switch {
 			case kept != "":
 				keepIds = append(keepIds, kept)
@@ -103,6 +110,11 @@ func ingestIptvOrgStreamsSite(ctx context.Context, client *http.Client, deps Tas
 			default:
 				skipped++
 			}
+
+			progress.tick(logger, func() string {
+				return fmt.Sprintf("%s: %s: processed %d/%d entries (%d total this run — %d matched, %d unmatched, %d dead, %d skipped)",
+					site.Name, country, countryProcessed, len(entries), processed, matched, unmatchedSaved, dead, skipped)
+			})
 		}
 	}
 

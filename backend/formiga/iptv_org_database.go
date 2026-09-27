@@ -144,11 +144,17 @@ func ingestIptvOrgChannels(ctx context.Context, client *http.Client, deps TaskDe
 	}
 
 	var keptOldLogo, missingLogo int
+	progress := newProgressTicker()
 
 	for {
 		if err := ctx.Err(); err != nil {
 			return updated, linked, logos, skipped, err
 		}
+
+		progress.tick(logger, func() string {
+			return fmt.Sprintf("processed %d channel rows so far (%d updated, %d skipped, %d logos downloaded)",
+				updated+skipped, updated, skipped, logos)
+		})
 
 		record, err := reader.Read()
 		if err == io.EOF {

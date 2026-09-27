@@ -127,13 +127,18 @@ func scrapeChannelLinks(ctx context.Context, client *http.Client, deps TaskDeps,
 	sort.Strings(pageUrls)
 
 	var noEmbed, fetchFailed, verifyFailed, saveFailed int
+	progress := newProgressTicker()
 
-	for _, pageUrl := range pageUrls {
+	for i, pageUrl := range pageUrls {
 		if ctx.Err() != nil {
 			return updated, skipped
 		}
 
 		link := links[pageUrl]
+
+		progress.tick(logger, func() string {
+			return fmt.Sprintf("%s: checked %d/%d pages so far (%d updated, %d skipped)", site.Name, i, len(pageUrls), updated, skipped)
+		})
 
 		body, err := fetchText(ctx, client, pageUrl, site.UserAgent, referer)
 		if err != nil {

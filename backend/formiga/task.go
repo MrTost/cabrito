@@ -8,7 +8,6 @@ import (
 	formigadb "cabrito/formiga/db"
 	"context"
 	"log"
-	"time"
 )
 
 // Task ids also double as the "kind" discriminator on
@@ -31,7 +30,6 @@ type Task struct {
 }
 
 // TaskDeps bundles the persistence layers a Task's Run closure may need.
-// Tasks that don't touch the database (like the sample task) ignore it.
 type TaskDeps struct {
 	ScrapeSites           *formigadb.Persist
 	LiveSources           *live_stream_source.Persist
@@ -44,13 +42,6 @@ type TaskDeps struct {
 // order.
 func buildRegistry(deps TaskDeps) []Task {
 	return []Task{
-		{
-			Id:              "sample-task",
-			Name:            "Sample Task",
-			Description:     "Placeholder task that demonstrates scheduling, manual triggering, stopping, and per-execution logs.",
-			DefaultCronExpr: "0 * * * *",
-			Run:             runSampleTask,
-		},
 		{
 			Id:              siteScraperTaskId,
 			Name:            "Site Scraper",
@@ -73,25 +64,10 @@ func buildRegistry(deps TaskDeps) []Task {
 			Id:              iptvOrgStreamsTaskId,
 			Name:            "IPTV-Org Streams Ingest",
 			Description:     "Ingests per-country stream playlists from the iptv-org/iptv GitHub repo, matching entries to existing channels where possible and upserting them into live_stream_source.",
-			DefaultCronExpr: "30 6 * * 0",
+			DefaultCronExpr: "0 3 * * *",
 			Run: func(ctx context.Context, log *log.Logger) error {
 				return runIptvOrgStreamsIngest(ctx, log, deps)
 			},
 		},
 	}
-}
-
-func runSampleTask(ctx context.Context, log *log.Logger) error {
-	for i := 1; i <= 5; i++ {
-		select {
-		case <-ctx.Done():
-			log.Println("Stop requested, exiting early")
-			return ctx.Err()
-		case <-time.After(time.Second):
-			log.Printf("Sample task step %d/5", i)
-		}
-	}
-
-	log.Println("Sample task finished")
-	return nil
 }
