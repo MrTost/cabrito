@@ -27,6 +27,8 @@ func Create(db *database.Persist) *http.ServeMux {
 
 	apiAdmin := admin.Create(db)
 	mux.HandleFunc("GET /api/admin/channels", apiAdmin.ListChannels)
+	mux.HandleFunc("GET /api/admin/countries", apiAdmin.ListCountries)
+	mux.HandleFunc("GET /api/admin/categories", apiAdmin.ListCategories)
 	mux.HandleFunc("POST /api/admin/channels", apiAdmin.CreateChannel)
 	mux.HandleFunc("GET /api/admin/channels/{channelId}", apiAdmin.GetChannel)
 	mux.HandleFunc("PUT /api/admin/channels/{channelId}", apiAdmin.UpdateChannel)

@@ -1,14 +1,23 @@
-import { Component, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { FormField, disabled, form, maxLength, required } from '@angular/forms/signals';
 import { debounceTime, distinctUntilChanged, skip } from 'rxjs';
 
-import { LiveStreamChannel } from '../models/live-stream-channel';
+import {
+  CategoryOption,
+  ChannelSort,
+  CountryOption,
+  HasSourcesFilter,
+  LiveStreamChannel,
+  SortDir
+} from '../models/live-stream-channel';
 import { ChannelService } from '../services/channel.service';
 import { ConfirmButton } from '../shared/confirm-button';
 import { errorMessage } from '../shared/error-message';
 
-const PAGE_SIZE = 200;
+const PAGE_SIZE = 50;
+/** Start loading the next page once the scroller has this many px left. */
+const SCROLL_THRESHOLD_PX = 200;
 
 @Component({
   selector: 'app-channel-panel',
@@ -24,10 +33,23 @@ export class ChannelPanel {
   saved = output<LiveStreamChannel>();
 
   channels = signal<LiveStreamChannel[]>([]);
-  hasMore = signal(false);
+  total = signal(0);
+  countries = signal<CountryOption[]>([]);
+  categories = signal<CategoryOption[]>([]);
+
   search = signal('');
+  country = signal('');
+  category = signal('');
+  hasSources = signal<HasSourcesFilter>('all');
+  sort = signal<ChannelSort>('name');
+  dir = signal<SortDir>('asc');
+  page = signal(1);
+
   loading = signal(false);
+  loadingMore = signal(false);
   error = signal('');
+
+  hasMore = computed(() => this.channels().length < this.total());
 
   /** null = form closed, '' = adding a new channel, otherwise the id being edited */
   editingId = signal<string | null>(null);
@@ -46,18 +68,35 @@ export class ChannelPanel {
   constructor() {
     toObservable(this.search)
       .pipe(skip(1), debounceTime(300), distinctUntilChanged())
-      .subscribe(() => this.load());
+      .subscribe(() => this.reset());
 
-    this.load();
+    this.channelService.listCountries().subscribe({ next: (countries) => this.countries.set(countries) });
+    this.channelService.listCategories().subscribe({ next: (categories) => this.categories.set(categories) });
+
+    this.reset();
   }
 
-  load(): void {
+  private currentFilters() {
+    return {
+      search: this.search(),
+      country: this.country(),
+      category: this.category(),
+      hasSources: this.hasSources(),
+      sort: this.sort(),
+      dir: this.dir()
+    };
+  }
+
+  /** Reloads from page 1, replacing the list — call whenever a filter,
+   * search term or sort changes. */
+  reset(): void {
+    this.page.set(1);
     this.loading.set(true);
     this.error.set('');
-    this.channelService.list(this.search(), PAGE_SIZE + 1).subscribe({
-      next: (channels) => {
-        this.hasMore.set(channels.length > PAGE_SIZE);
-        this.channels.set(channels.slice(0, PAGE_SIZE));
+    this.channelService.list({ ...this.currentFilters(), page: 1, pageSize: PAGE_SIZE }).subscribe({
+      next: (result) => {
+        this.channels.set(result.items);
+        this.total.set(result.total);
         this.loading.set(false);
       },
       error: (err) => {
@@ -67,8 +106,63 @@ export class ChannelPanel {
     });
   }
 
+  /** Appends the next page. Called when the list is scrolled near the bottom. */
+  loadMore(): void {
+    if (this.loading() || this.loadingMore() || !this.hasMore()) {
+      return;
+    }
+
+    const nextPage = this.page() + 1;
+    this.loadingMore.set(true);
+    this.channelService.list({ ...this.currentFilters(), page: nextPage, pageSize: PAGE_SIZE }).subscribe({
+      next: (result) => {
+        this.channels.update((channels) => [...channels, ...result.items]);
+        this.total.set(result.total);
+        this.page.set(nextPage);
+        this.loadingMore.set(false);
+      },
+      error: (err) => {
+        this.error.set(errorMessage(err, 'Failed to load more channels'));
+        this.loadingMore.set(false);
+      }
+    });
+  }
+
+  onScroll(event: Event): void {
+    const element = event.target as HTMLElement;
+    const remaining = element.scrollHeight - element.scrollTop - element.clientHeight;
+    if (remaining < SCROLL_THRESHOLD_PX) {
+      this.loadMore();
+    }
+  }
+
   onSearch(event: Event): void {
     this.search.set((event.target as HTMLInputElement).value);
+  }
+
+  onCountryChange(event: Event): void {
+    this.country.set((event.target as HTMLSelectElement).value);
+    this.reset();
+  }
+
+  onCategoryChange(event: Event): void {
+    this.category.set((event.target as HTMLSelectElement).value);
+    this.reset();
+  }
+
+  onHasSourcesChange(event: Event): void {
+    this.hasSources.set((event.target as HTMLSelectElement).value as HasSourcesFilter);
+    this.reset();
+  }
+
+  onSortChange(event: Event): void {
+    this.sort.set((event.target as HTMLSelectElement).value as ChannelSort);
+    this.reset();
+  }
+
+  toggleDir(): void {
+    this.dir.set(this.dir() === 'asc' ? 'desc' : 'asc');
+    this.reset();
   }
 
   select(channel: LiveStreamChannel): void {
@@ -140,7 +234,7 @@ export class ChannelPanel {
         this.editingId.set(null);
         this.saved.emit(channel);
         this.selected.emit(channel);
-        this.load();
+        this.reset();
       },
       error: (err) => {
         this.formError.set(errorMessage(err, 'Failed to save channel'));
@@ -158,7 +252,7 @@ export class ChannelPanel {
         if (this.editingId() === channel.channelId) {
           this.editingId.set(null);
         }
-        this.load();
+        this.reset();
       },
       error: (err) => this.error.set(errorMessage(err, 'Failed to delete channel'))
     });
@@ -166,6 +260,20 @@ export class ChannelPanel {
 
   isClosed(channel: LiveStreamChannel): boolean {
     return Boolean(channel.closed || channel.replacedBy);
+  }
+
+  /** Prefers an explicit logoUrl, then falls back to the locally-cached
+   * iptv-org logo path (same convention the public playlist export uses),
+   * letting the browser's own 404 handling hide it via (error) if it
+   * doesn't actually exist. */
+  resolveLogo(channel: LiveStreamChannel): string | null {
+    if (channel.logoUrl) {
+      return channel.logoUrl;
+    }
+    if (channel.countryId && channel.channelId) {
+      return `/data/live/channel-logo/${channel.countryId}/${channel.channelId}.png`;
+    }
+    return null;
   }
 
   hideBrokenLogo(event: Event): void {
@@ -193,7 +301,7 @@ function slugify(value: string): string {
   return value
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 }

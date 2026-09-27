@@ -50,3 +50,28 @@ func (db *Persist) SearchJson() ([]byte, error) {
 
 	return jsonData, err
 }
+
+//go:embed sql/list.sql
+var sqlList string
+
+// List returns every category, for a filter dropdown (the table is tiny).
+func (db *Persist) List() ([]types.IptvOrgCategory, error) {
+	ctx := context.Background()
+
+	rows, err := db.pool.Query(ctx, sqlList)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var categories []types.IptvOrgCategory
+	for rows.Next() {
+		var category types.IptvOrgCategory
+		if err := rows.Scan(&category.Id, &category.Name); err != nil {
+			return nil, err
+		}
+		categories = append(categories, category)
+	}
+
+	return categories, rows.Err()
+}

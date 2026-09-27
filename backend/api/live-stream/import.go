@@ -54,7 +54,7 @@ func (api *LiveStreamApi) ImportPlaylist(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	entries := parseM3U(body)
+	entries := ParseM3U(body)
 	if len(entries) == 0 {
 		http.Error(w, "No channels found in playlist", http.StatusUnprocessableEntity)
 		return

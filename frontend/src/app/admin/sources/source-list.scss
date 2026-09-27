@@ -1,1 +1,10 @@
 /* Source list page-specific styles (shared styles live in src/styles.scss) */
+
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+  white-space: nowrap;
+}

@@ -23,16 +23,21 @@
     }
 
     <div class="form-field">
-      <label for="channelId">Channel</label>
-      <select id="channelId" formControlName="channelId">
+      <label for="channelSearch">Channel</label>
+      <input
+        id="channelSearch"
+        type="search"
+        placeholder="Search channels by name or id…"
+        [value]="channelSearch()"
+        (input)="onChannelSearch($event)"
+      />
+      <select id="channelId" formControlName="channelId" (change)="onChannelPick($event)">
         <option value="">— None —</option>
-        @if (missingChannelId()) {
-          <option [value]="missingChannelId()">{{ missingChannelId() }} (not in channel list)</option>
-        }
-        @for (channel of channels(); track channel.channelId) {
+        @for (channel of channelOptions(); track channel.channelId) {
           <option [value]="channel.channelId">{{ channel.channelName }} ({{ channel.channelId }})</option>
         }
       </select>
+      <span class="hint">Leaving this as "— None —" is fine — it's how a source waits to be matched to a channel.</span>
     </div>
 
     <div class="form-field">

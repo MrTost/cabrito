@@ -12,7 +12,41 @@
     <button type="button" class="btn btn-small btn-primary" (click)="startAdd()">+ Add</button>
   </header>
 
-  <div class="panel-body">
+  <div class="filter-bar">
+    <select aria-label="Filter by country" [value]="country()" (change)="onCountryChange($event)">
+      <option value="">All countries</option>
+      @for (option of countries(); track option.countryId) {
+        <option [value]="option.countryId">{{ option.countryName }}</option>
+      }
+    </select>
+    <select aria-label="Filter by category" [value]="category()" (change)="onCategoryChange($event)">
+      <option value="">All categories</option>
+      @for (option of categories(); track option.categoryId) {
+        <option [value]="option.categoryId">{{ option.categoryName }}</option>
+      }
+    </select>
+    <select aria-label="Filter by sources" [value]="hasSources()" (change)="onHasSourcesChange($event)">
+      <option value="all">All channels</option>
+      <option value="with">With sources</option>
+      <option value="without">Without sources</option>
+    </select>
+    <select aria-label="Sort by" [value]="sort()" (change)="onSortChange($event)">
+      <option value="name">Sort: Name</option>
+      <option value="id">Sort: ID</option>
+      <option value="country">Sort: Country</option>
+    </select>
+    <button
+      type="button"
+      class="btn btn-small"
+      [attr.aria-label]="dir() === 'asc' ? 'Ascending' : 'Descending'"
+      [title]="dir() === 'asc' ? 'Ascending' : 'Descending'"
+      (click)="toggleDir()"
+    >
+      {{ dir() === 'asc' ? '↑' : '↓' }}
+    </button>
+  </div>
+
+  <div class="panel-body" (scroll)="onScroll($event)">
     @if (editingId() !== null) {
       <form class="inline-form" novalidate (submit)="save($event)">
         <h3>{{ editingId() ? 'Edit channel' : 'New channel' }}</h3>
@@ -106,8 +140,9 @@
               (click)="select(channel); $event.stopPropagation()"
             >
               <span class="logo">
-                @if (channel.logoUrl) {
-                  <img [src]="channel.logoUrl" alt="" loading="lazy" (error)="hideBrokenLogo($event)" />
+                @let logo = resolveLogo(channel);
+                @if (logo) {
+                  <img [src]="logo" alt="" loading="lazy" (error)="hideBrokenLogo($event)" />
                 }
               </span>
               <span class="main">
@@ -130,8 +165,16 @@
         }
       </ul>
 
-      @if (hasMore()) {
-        <p class="muted more">Showing the first {{ channels().length }} channels. Search to narrow it down.</p>
+      @if (total() > 0) {
+        <div class="pagination">
+          @if (loadingMore()) {
+            <span class="muted">Loading more…</span>
+          } @else if (hasMore()) {
+            <span class="muted">Showing {{ channels().length }} of {{ total() }} · scroll for more</span>
+          } @else {
+            <span class="muted">All {{ total() }} channels loaded</span>
+          }
+        </div>
       }
     }
   </div>

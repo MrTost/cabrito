@@ -14,12 +14,13 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// ListSources handles GET /api/admin/sources?search=&channelId=
+// ListSources handles GET /api/admin/sources?search=&channelId=&unassigned=
 func (api *AdminApi) ListSources(w http.ResponseWriter, r *http.Request) {
 	search := r.URL.Query().Get("search")
 	channelId := r.URL.Query().Get("channelId")
+	unassigned := r.URL.Query().Get("unassigned") == "true"
 
-	sources, err := api.db.LiveStreamSource.List(search, channelId)
+	sources, err := api.db.LiveStreamSource.List(search, channelId, unassigned)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

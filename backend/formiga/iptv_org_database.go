@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -21,8 +20,6 @@ import (
 	formigadb "cabrito/formiga/db"
 
 	"github.com/disintegration/imaging"
-	"golang.org/x/text/cases"
-	"golang.org/x/text/language"
 )
 
 // runIptvOrgDatabaseIngest pulls channel and category metadata from one or
@@ -126,10 +123,6 @@ func ingestIptvOrgCategories(ctx context.Context, client *http.Client, deps Task
 	return count, nil
 }
 
-// idNonAlnum strips everything but letters and digits when building a
-// channel id.
-var idNonAlnum = regexp.MustCompile("[^a-zA-Z0-9]+")
-
 // channels.csv columns, current as of this writing:
 // id,name,alt_names,network,owners,country,categories,is_nsfw,launched,closed,replaced_by,website
 // Older cabrito code (backend/api/live/iptvOrg.go, deprecated) targeted an
@@ -150,7 +143,6 @@ func ingestIptvOrgChannels(ctx context.Context, client *http.Client, deps TaskDe
 		return 0, 0, 0, 0, fmt.Errorf("reading header: %w", err)
 	}
 
-	caser := cases.Title(language.English)
 	var keptOldLogo, missingLogo int
 
 	for {
@@ -210,7 +202,7 @@ func ingestIptvOrgChannels(ctx context.Context, client *http.Client, deps TaskDe
 		// converge on the same channel later instead of creating a
 		// duplicate when they describe the same real-world channel. A
 		// collision here is intentional and just updates the channel.
-		channel.Id = idNonAlnum.ReplaceAllString(strings.ReplaceAll(caser.String(channel.Country)+caser.String(channel.Name), " ", ""), "")
+		channel.Id = normalizeChannelId(channel.Country, channel.Name)
 		if channel.Id == "" {
 			skipped++
 			continue

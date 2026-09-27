@@ -4,6 +4,7 @@ import (
 	"cabrito/types"
 	"context"
 	_ "embed"
+	"fmt"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"log"
 )
@@ -169,16 +170,53 @@ func (db *Persist) Get(channelId string) (types.LiveStreamChannel, error) {
 //go:embed sql/list.sql
 var sqlList string
 
-func (db *Persist) List(search string, limit int) ([]types.LiveStreamChannel, error) {
+// listSortColumns allowlists what ListParams.Sort may select, so it's safe
+// to interpolate the matched value into the query string below.
+var listSortColumns = map[string]string{
+	"name":    "lower(ch.channel_name)",
+	"id":      "ch.channel_id",
+	"country": "ch.country_id",
+}
+
+type ListParams struct {
+	Search   string
+	Country  string
+	Category string
+	// HasSources is "" (no filter), "true" (only channels with at least one
+	// source) or "false" (only channels with none).
+	HasSources string
+	Sort       string // one of listSortColumns' keys; defaults to "name"
+	Dir        string // "asc" or "desc"; defaults to "asc"
+	Limit      int
+	Offset     int
+}
+
+// List returns a page of channels matching the given filters, plus the total
+// number of channels that match (ignoring Limit/Offset), for pagination.
+func (db *Persist) List(params ListParams) ([]types.LiveStreamChannel, int, error) {
 	ctx := context.Background()
 
-	rows, err := db.pool.Query(ctx, sqlList, search, limit)
+	column, ok := listSortColumns[params.Sort]
+	if !ok {
+		column = listSortColumns["name"]
+	}
+	direction := "asc"
+	if params.Dir == "desc" {
+		direction = "desc"
+	}
+
+	// column/direction come from the allowlist above, never straight from
+	// the request, so interpolating them here doesn't open up injection.
+	query := sqlList + fmt.Sprintf(" order by %s %s, ch.channel_id asc limit $5 offset $6", column, direction)
+
+	rows, err := db.pool.Query(ctx, query, params.Search, params.Country, params.Category, params.HasSources, params.Limit, params.Offset)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
 	var channels []types.LiveStreamChannel
+	var total int
 
 	for rows.Next() {
 		var channel types.LiveStreamChannel
@@ -194,18 +232,51 @@ func (db *Persist) List(search string, limit int) ([]types.LiveStreamChannel, er
 			&channel.Closed,
 			&channel.ReplacedBy,
 			&channel.CustomName,
-			&channel.LogoUrl); err != nil {
-			return nil, err
+			&channel.LogoUrl,
+			&total); err != nil {
+			return nil, 0, err
 		}
 
 		channels = append(channels, channel)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	return channels, nil
+	return channels, total, nil
+}
+
+//go:embed sql/listCountries.sql
+var sqlListCountries string
+
+type CountryOption struct {
+	CountryId   string `json:"countryId"`
+	CountryName string `json:"countryName"`
+}
+
+// ListCountries returns the distinct countries actually used by at least one
+// channel, for a filter dropdown (the full country table has ~250 rows,
+// most with no channels at all).
+func (db *Persist) ListCountries() ([]CountryOption, error) {
+	ctx := context.Background()
+
+	rows, err := db.pool.Query(ctx, sqlListCountries)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var countries []CountryOption
+	for rows.Next() {
+		var country CountryOption
+		if err := rows.Scan(&country.CountryId, &country.CountryName); err != nil {
+			return nil, err
+		}
+		countries = append(countries, country)
+	}
+
+	return countries, rows.Err()
 }
 
 //go:embed sql/saveFull.sql

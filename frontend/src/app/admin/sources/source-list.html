@@ -10,6 +10,10 @@
     [ngModel]="search()"
     (ngModelChange)="search.set($event)"
   />
+  <label class="checkbox-field">
+    <input type="checkbox" [checked]="unassignedOnly()" (change)="toggleUnassignedOnly()" />
+    Without a channel only
+  </label>
 </div>
 
 @if (error()) {

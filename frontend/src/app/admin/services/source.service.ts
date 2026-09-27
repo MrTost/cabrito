@@ -9,13 +9,16 @@ export class SourceService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = '/api/admin/sources';
 
-  list(search: string, channelId?: string): Observable<LiveStreamSource[]> {
+  list(search: string, channelId?: string, unassigned?: boolean): Observable<LiveStreamSource[]> {
     let params = new HttpParams();
     if (search) {
       params = params.set('search', search);
     }
     if (channelId) {
       params = params.set('channelId', channelId);
+    }
+    if (unassigned) {
+      params = params.set('unassigned', 'true');
     }
     return this.http.get<LiveStreamSource[]>(this.baseUrl, { params });
   }

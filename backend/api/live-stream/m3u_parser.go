@@ -11,11 +11,11 @@ import (
 
 var extinfAttrRegex = regexp.MustCompile(`([a-zA-Z-]+)="([^"]*)"`)
 
-// parseM3U parses an extended M3U playlist into channel entries. It supports
+// ParseM3U parses an extended M3U playlist into channel entries. It supports
 // the common tvg-* attributes, #EXTVLCOPT auth-header lines, and the
 // "URL|Key1=Val1&Key2=Val2" header-suffix convention used by several IPTV
 // playlist generators.
-func parseM3U(body []byte) []types.ImportedChannel {
+func ParseM3U(body []byte) []types.ImportedChannel {
 	var channels []types.ImportedChannel
 
 	scanner := bufio.NewScanner(strings.NewReader(string(body)))

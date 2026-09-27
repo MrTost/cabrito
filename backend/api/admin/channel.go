@@ -1,31 +1,53 @@
 package admin
 
 import (
+	live_stream_channel "cabrito/database/live-stream-channel"
 	"cabrito/types"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
 )
 
-// ListChannels handles GET /api/admin/channels?search=&limit= (limit 0 or
-// omitted returns every match)
-func (api *AdminApi) ListChannels(w http.ResponseWriter, r *http.Request) {
-	search := r.URL.Query().Get("search")
+const (
+	defaultPageSize = 50
+	maxPageSize     = 500
+)
 
-	limit := 0
-	if value := r.URL.Query().Get("limit"); value != "" {
-		parsed, err := strconv.Atoi(value)
-		if err != nil || parsed < 0 {
-			http.Error(w, "limit must be a non-negative integer", http.StatusBadRequest)
-			return
-		}
-		limit = parsed
+// ListChannels handles
+// GET /api/admin/channels?search=&country=&category=&sort=&dir=&page=&pageSize=
+func (api *AdminApi) ListChannels(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+
+	page, err := positiveIntParam(query, "page", 1)
+	if err != nil {
+		http.Error(w, "page must be a positive integer", http.StatusBadRequest)
+		return
 	}
 
-	channels, err := api.db.LiveStreamChannel.List(search, limit)
+	pageSize, err := positiveIntParam(query, "pageSize", defaultPageSize)
+	if err != nil {
+		http.Error(w, "pageSize must be a positive integer", http.StatusBadRequest)
+		return
+	}
+	if pageSize > maxPageSize {
+		pageSize = maxPageSize
+	}
+
+	channels, total, err := api.db.LiveStreamChannel.List(live_stream_channel.ListParams{
+		Search:     query.Get("search"),
+		Country:    query.Get("country"),
+		Category:   query.Get("category"),
+		HasSources: query.Get("hasSources"),
+		Sort:       query.Get("sort"),
+		Dir:        query.Get("dir"),
+		Limit:      pageSize,
+		Offset:     (page - 1) * pageSize,
+	})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -35,7 +57,60 @@ func (api *AdminApi) ListChannels(w http.ResponseWriter, r *http.Request) {
 		channels = []types.LiveStreamChannel{}
 	}
 
-	writeJson(w, channels)
+	writeJson(w, channelListResult{Items: channels, Total: total, Page: page, PageSize: pageSize})
+}
+
+// ListCountries handles GET /api/admin/countries: the distinct countries
+// actually used by at least one channel, for a filter dropdown.
+func (api *AdminApi) ListCountries(w http.ResponseWriter, r *http.Request) {
+	countries, err := api.db.LiveStreamChannel.ListCountries()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if countries == nil {
+		countries = []live_stream_channel.CountryOption{}
+	}
+
+	writeJson(w, countries)
+}
+
+// ListCategories handles GET /api/admin/categories: every category, for a
+// filter dropdown.
+func (api *AdminApi) ListCategories(w http.ResponseWriter, r *http.Request) {
+	categories, err := api.db.LiveStreamCategory.List()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if categories == nil {
+		categories = []types.IptvOrgCategory{}
+	}
+
+	writeJson(w, categories)
+}
+
+type channelListResult struct {
+	Items    []types.LiveStreamChannel `json:"items"`
+	Total    int                       `json:"total"`
+	Page     int                       `json:"page"`
+	PageSize int                       `json:"pageSize"`
+}
+
+func positiveIntParam(query url.Values, name string, fallback int) (int, error) {
+	value := query.Get(name)
+	if value == "" {
+		return fallback, nil
+	}
+
+	parsed, err := strconv.Atoi(value)
+	if err != nil || parsed <= 0 {
+		return 0, fmt.Errorf("invalid %s", name)
+	}
+
+	return parsed, nil
 }
 
 // GetChannel handles GET /api/admin/channels/{channelId}
@@ -52,7 +127,7 @@ func (api *AdminApi) GetChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sources, err := api.db.LiveStreamSource.List("", channelId)
+	sources, err := api.db.LiveStreamSource.List("", channelId, false)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

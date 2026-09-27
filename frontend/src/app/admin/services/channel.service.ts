@@ -2,22 +2,47 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { ChannelDetail, LiveStreamChannel } from '../models/live-stream-channel';
+import {
+  ChannelDetail,
+  ChannelListQuery,
+  ChannelListResult,
+  CategoryOption,
+  CountryOption,
+  LiveStreamChannel
+} from '../models/live-stream-channel';
 
 @Injectable({ providedIn: 'root' })
 export class ChannelService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = '/api/admin/channels';
 
-  list(search: string, limit?: number): Observable<LiveStreamChannel[]> {
-    let params = new HttpParams();
-    if (search) {
-      params = params.set('search', search);
+  list(query: ChannelListQuery): Observable<ChannelListResult> {
+    let params = new HttpParams()
+      .set('sort', query.sort)
+      .set('dir', query.dir)
+      .set('page', query.page)
+      .set('pageSize', query.pageSize);
+    if (query.search) {
+      params = params.set('search', query.search);
     }
-    if (limit) {
-      params = params.set('limit', limit);
+    if (query.country) {
+      params = params.set('country', query.country);
     }
-    return this.http.get<LiveStreamChannel[]>(this.baseUrl, { params });
+    if (query.category) {
+      params = params.set('category', query.category);
+    }
+    if (query.hasSources !== 'all') {
+      params = params.set('hasSources', query.hasSources === 'with' ? 'true' : 'false');
+    }
+    return this.http.get<ChannelListResult>(this.baseUrl, { params });
+  }
+
+  listCountries(): Observable<CountryOption[]> {
+    return this.http.get<CountryOption[]>('/api/admin/countries');
+  }
+
+  listCategories(): Observable<CategoryOption[]> {
+    return this.http.get<CategoryOption[]>('/api/admin/categories');
   }
 
   get(channelId: string): Observable<ChannelDetail> {

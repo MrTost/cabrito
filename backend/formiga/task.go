@@ -16,6 +16,7 @@ import (
 const (
 	siteScraperTaskId     = "site-scraper"
 	iptvOrgDatabaseTaskId = "iptv-org-database"
+	iptvOrgStreamsTaskId  = "iptv-org-streams"
 )
 
 // Task is a unit of work formiga can schedule or trigger manually. Run
@@ -66,6 +67,15 @@ func buildRegistry(deps TaskDeps) []Task {
 			DefaultCronExpr: "0 6 * * 0",
 			Run: func(ctx context.Context, log *log.Logger) error {
 				return runIptvOrgDatabaseIngest(ctx, log, deps)
+			},
+		},
+		{
+			Id:              iptvOrgStreamsTaskId,
+			Name:            "IPTV-Org Streams Ingest",
+			Description:     "Ingests per-country stream playlists from the iptv-org/iptv GitHub repo, matching entries to existing channels where possible and upserting them into live_stream_source.",
+			DefaultCronExpr: "30 6 * * 0",
+			Run: func(ctx context.Context, log *log.Logger) error {
+				return runIptvOrgStreamsIngest(ctx, log, deps)
 			},
 		},
 	}

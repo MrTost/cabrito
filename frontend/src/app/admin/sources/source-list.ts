@@ -19,6 +19,7 @@ export class SourceList {
 
   sources = signal<LiveStreamSource[]>([]);
   search = signal('');
+  unassignedOnly = signal(false);
   loading = signal(false);
   error = signal('');
 
@@ -30,10 +31,15 @@ export class SourceList {
     this.load();
   }
 
+  toggleUnassignedOnly(): void {
+    this.unassignedOnly.update((value) => !value);
+    this.load();
+  }
+
   load(): void {
     this.loading.set(true);
     this.error.set('');
-    this.sourceService.list(this.search()).subscribe({
+    this.sourceService.list(this.search(), undefined, this.unassignedOnly()).subscribe({
       next: (sources) => {
         this.sources.set(sources);
         this.loading.set(false);

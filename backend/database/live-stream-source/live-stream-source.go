@@ -287,6 +287,49 @@ func (db *Persist) ImportUpsert(source *types.LiveStreamSource) error {
 	return nil
 }
 
+//go:embed sql/import_upsert_preserve_channel.sql
+var sqlImportUpsertPreserveChannel string
+
+// ImportUpsertPreserveChannel is like ImportUpsert, except it never
+// overwrites an existing channel_id: once a source is linked to a channel —
+// whether an automated match or a manual fix — later runs leave it alone.
+// Only a still-unlinked (null channel_id) row adopts this call's match, if
+// any. Meant for background ingestion where "no match" is a normal,
+// resumable state, not a manual one-shot import.
+func (db *Persist) ImportUpsertPreserveChannel(source *types.LiveStreamSource) error {
+	ctx := context.Background()
+
+	headersJson, err := json.Marshal(source.SourceHeaders)
+	if err != nil {
+		return err
+	}
+
+	queryJson, err := json.Marshal(source.SourceQuery)
+	if err != nil {
+		return err
+	}
+
+	_, err = db.pool.Exec(
+		ctx,
+		sqlImportUpsertPreserveChannel,
+		source.SourceId,
+		source.ChannelId,
+		source.ProviderId,
+		source.ChannelName,
+		source.ChannelUrl,
+		source.SourceUrl,
+		source.SourceFile,
+		headersJson,
+		queryJson,
+		source.SourceStreamKey)
+	if err != nil {
+		log.Printf("Error importing the source: %s", err)
+		return err
+	}
+
+	return nil
+}
+
 //go:embed sql/delete_stale_for_provider.sql
 var sqlDeleteStaleForProvider string
 
@@ -296,6 +339,26 @@ func (db *Persist) DeleteStaleForProvider(providerId string, keepSourceIds []str
 	tag, err := db.pool.Exec(ctx, sqlDeleteStaleForProvider, providerId, keepSourceIds)
 	if err != nil {
 		log.Printf("Error deleting stale sources: %s", err)
+		return 0, err
+	}
+
+	return tag.RowsAffected(), nil
+}
+
+//go:embed sql/delete_stale_unassigned_for_provider.sql
+var sqlDeleteStaleUnassignedForProvider string
+
+// DeleteStaleUnassignedForProvider is like DeleteStaleForProvider, but only
+// ever removes sources with no channel_id. A source that's been linked to a
+// channel — automatically or by hand — is never deleted by this cleanup,
+// even if a later run can no longer verify it (a transient failure shouldn't
+// destroy a link someone may have fixed by hand).
+func (db *Persist) DeleteStaleUnassignedForProvider(providerId string, keepSourceIds []string) (int64, error) {
+	ctx := context.Background()
+
+	tag, err := db.pool.Exec(ctx, sqlDeleteStaleUnassignedForProvider, providerId, keepSourceIds)
+	if err != nil {
+		log.Printf("Error deleting stale unassigned sources: %s", err)
 		return 0, err
 	}
 
@@ -350,10 +413,12 @@ func (db *Persist) GetDto(sourceId string) (types.LiveStreamSourceDto, error) {
 //go:embed sql/list.sql
 var sqlList string
 
-func (db *Persist) List(search, channelId string) ([]types.LiveStreamSourceDto, error) {
+// List returns sources matching search/channelId. When unassigned is true,
+// only sources with no channel_id are returned (channelId is ignored).
+func (db *Persist) List(search, channelId string, unassigned bool) ([]types.LiveStreamSourceDto, error) {
 	ctx := context.Background()
 
-	rows, err := db.pool.Query(ctx, sqlList, search, channelId)
+	rows, err := db.pool.Query(ctx, sqlList, search, channelId, unassigned)
 	if err != nil {
 		return nil, err
 	}

@@ -17,3 +17,35 @@ export interface LiveStreamChannel {
 export interface ChannelDetail extends LiveStreamChannel {
   sources: LiveStreamSource[];
 }
+
+export interface ChannelListResult {
+  items: LiveStreamChannel[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface CountryOption {
+  countryId: string;
+  countryName: string;
+}
+
+export interface CategoryOption {
+  categoryId: string;
+  categoryName: string;
+}
+
+export type ChannelSort = 'name' | 'id' | 'country';
+export type SortDir = 'asc' | 'desc';
+export type HasSourcesFilter = 'all' | 'with' | 'without';
+
+export interface ChannelListQuery {
+  search: string;
+  country: string;
+  category: string;
+  hasSources: HasSourcesFilter;
+  sort: ChannelSort;
+  dir: SortDir;
+  page: number;
+  pageSize: number;
+}

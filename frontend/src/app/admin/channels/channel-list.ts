@@ -33,16 +33,22 @@ export class ChannelList {
   load(): void {
     this.loading.set(true);
     this.error.set('');
-    this.channelService.list(this.search()).subscribe({
-      next: (channels) => {
-        this.channels.set(channels);
-        this.loading.set(false);
-      },
-      error: (err) => {
-        this.error.set(err?.error ?? 'Failed to load channels');
-        this.loading.set(false);
-      }
-    });
+    // This page still loads in one shot rather than paging — fine while the
+    // catalog was small, but with iptv-org's data now in it (tens of
+    // thousands of rows) this is the same problem the Manage page's channel
+    // panel had, just not yet fixed here.
+    this.channelService
+      .list({ search: this.search(), country: '', category: '', hasSources: 'all', sort: 'name', dir: 'asc', page: 1, pageSize: 1000 })
+      .subscribe({
+        next: (result) => {
+          this.channels.set(result.items);
+          this.loading.set(false);
+        },
+        error: (err) => {
+          this.error.set(err?.error ?? 'Failed to load channels');
+          this.loading.set(false);
+        }
+      });
   }
 
   deleteChannel(channel: LiveStreamChannel): void {

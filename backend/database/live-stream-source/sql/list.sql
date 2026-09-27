@@ -18,4 +18,5 @@ where ($1 = ''
        or channel_name ilike '%' || $1 || '%'
        or provider_id ilike '%' || $1 || '%')
   and ($2 = '' or channel_id = $2)
+  and ($3 = false or channel_id is null)
 order by channel_name, source_id
