@@ -1,0 +1,50 @@
+<section class="panel">
+  <header class="panel-header">
+    <h2>Devices</h2>
+  </header>
+
+  <div class="panel-body">
+    @if (error()) {
+      <p class="alert alert-error">{{ error() }}</p>
+    }
+
+    <form class="add-form" novalidate (submit)="add($event)">
+      <input
+        placeholder="New device name"
+        aria-label="New device name"
+        [value]="newDeviceName()"
+        (input)="newDeviceName.set($any($event.target).value)"
+      />
+      <button type="submit" class="btn btn-small btn-primary">+ Add device</button>
+    </form>
+
+    <ul class="rows" aria-label="Devices">
+      @for (device of devices(); track device.deviceId) {
+        <li class="row">
+          @if (editingDeviceId() === device.deviceId) {
+            <input
+              class="rename-input"
+              [value]="deviceNameDraft()"
+              (input)="deviceNameDraft.set($any($event.target).value)"
+            />
+            <span class="row-actions">
+              <button type="button" class="btn btn-small btn-primary" (click)="save(device)">Save</button>
+              <button type="button" class="btn btn-small" (click)="cancelEdit()">Cancel</button>
+            </span>
+          } @else {
+            <span class="main">
+              <span class="name">{{ device.deviceName }}</span>
+              <span class="meta mono">{{ device.deviceId }}</span>
+            </span>
+            <span class="row-actions">
+              <button type="button" class="btn btn-small" (click)="startEdit(device)">Rename</button>
+              <app-confirm-button (confirmed)="delete(device)" />
+            </span>
+          }
+        </li>
+      } @empty {
+        <li class="muted empty">No devices yet. Add one above.</li>
+      }
+    </ul>
+  </div>
+</section>

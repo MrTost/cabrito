@@ -38,7 +38,17 @@ export class ChannelList {
     // thousands of rows) this is the same problem the Manage page's channel
     // panel had, just not yet fixed here.
     this.channelService
-      .list({ search: this.search(), country: '', category: '', hasSources: 'all', sort: 'name', dir: 'asc', page: 1, pageSize: 1000 })
+      .list({
+        search: this.search(),
+        country: '',
+        category: '',
+        hasSources: 'all',
+        device: '',
+        sort: 'name',
+        dir: 'asc',
+        page: 1,
+        pageSize: 1000
+      })
       .subscribe({
         next: (result) => {
           this.channels.set(result.items);

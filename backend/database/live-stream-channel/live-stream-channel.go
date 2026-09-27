@@ -62,10 +62,13 @@ func (db *Persist) SearchJson(categoryId string) ([]byte, error) {
 //go:embed sql/searchForPlaylist.sql
 var sqlSearchForPlaylist string
 
-func (db *Persist) SearchForPlaylist() ([]types.PlaylistChannel, error) {
+// SearchForPlaylist returns the channels to include in the exported M3U8.
+// deviceId, when non-empty, restricts this to channels assigned to that
+// device; empty returns every channel with at least one source, as before.
+func (db *Persist) SearchForPlaylist(deviceId string) ([]types.PlaylistChannel, error) {
 	ctx := context.Background()
 
-	rows, err := db.pool.Query(ctx, sqlSearchForPlaylist)
+	rows, err := db.pool.Query(ctx, sqlSearchForPlaylist, deviceId)
 	if err != nil {
 		return nil, err
 	}
@@ -185,10 +188,12 @@ type ListParams struct {
 	// HasSources is "" (no filter), "true" (only channels with at least one
 	// source) or "false" (only channels with none).
 	HasSources string
-	Sort       string // one of listSortColumns' keys; defaults to "name"
-	Dir        string // "asc" or "desc"; defaults to "asc"
-	Limit      int
-	Offset     int
+	// Device is "" (no filter) or a device id: only channels assigned to it.
+	Device string
+	Sort   string // one of listSortColumns' keys; defaults to "name"
+	Dir    string // "asc" or "desc"; defaults to "asc"
+	Limit  int
+	Offset int
 }
 
 // List returns a page of channels matching the given filters, plus the total
@@ -209,7 +214,9 @@ func (db *Persist) List(params ListParams) ([]types.LiveStreamChannel, int, erro
 	// the request, so interpolating them here doesn't open up injection.
 	query := sqlList + fmt.Sprintf(" order by %s %s, ch.channel_id asc limit $5 offset $6", column, direction)
 
-	rows, err := db.pool.Query(ctx, query, params.Search, params.Country, params.Category, params.HasSources, params.Limit, params.Offset)
+	rows, err := db.pool.Query(ctx, query,
+		params.Search, params.Country, params.Category, params.HasSources,
+		params.Limit, params.Offset, params.Device)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -233,6 +240,7 @@ func (db *Persist) List(params ListParams) ([]types.LiveStreamChannel, int, erro
 			&channel.ReplacedBy,
 			&channel.CustomName,
 			&channel.LogoUrl,
+			&channel.DeviceIds,
 			&total); err != nil {
 			return nil, 0, err
 		}

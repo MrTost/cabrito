@@ -27,6 +27,11 @@ export const routes: Routes = [
       { path: 'sources/new', component: SourceForm, title: 'New Source · Cabrito Admin' },
       { path: 'sources/:sourceId/edit', component: SourceForm, title: 'Edit Source · Cabrito Admin' },
       {
+        path: 'devices',
+        loadComponent: () => import('./admin/devices/devices').then((m) => m.Devices),
+        title: 'Devices · Cabrito Admin'
+      },
+      {
         path: 'tasks',
         loadComponent: () => import('./admin/tasks/tasks').then((m) => m.Tasks),
         title: 'Tasks · Cabrito Admin'

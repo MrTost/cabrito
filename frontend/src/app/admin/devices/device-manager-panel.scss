@@ -1,0 +1,25 @@
+:host {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.add-form {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.35rem 0.6rem;
+    font-size: 0.85rem;
+  }
+}
+
+.rename-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.85rem;
+}

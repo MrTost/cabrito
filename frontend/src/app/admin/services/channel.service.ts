@@ -34,6 +34,9 @@ export class ChannelService {
     if (query.hasSources !== 'all') {
       params = params.set('hasSources', query.hasSources === 'with' ? 'true' : 'false');
     }
+    if (query.device) {
+      params = params.set('device', query.device);
+    }
     return this.http.get<ChannelListResult>(this.baseUrl, { params });
   }
 
@@ -59,5 +62,13 @@ export class ChannelService {
 
   delete(channelId: string): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/${channelId}`);
+  }
+
+  addDevice(channelId: string, deviceId: string): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/${channelId}/devices/${deviceId}`, {});
+  }
+
+  removeDevice(channelId: string, deviceId: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/${channelId}/devices/${deviceId}`);
   }
 }

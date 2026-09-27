@@ -9,7 +9,9 @@ import (
 )
 
 func (api *Api) Playlist(w http.ResponseWriter, r *http.Request) {
-	channels, err := api.db.LiveStreamChannel.SearchForPlaylist()
+	deviceId := r.URL.Query().Get("device")
+
+	channels, err := api.db.LiveStreamChannel.SearchForPlaylist(deviceId)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

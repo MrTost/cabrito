@@ -12,4 +12,7 @@ type LiveStreamChannel struct {
 	ReplacedBy     string `json:"replacedBy,omitempty"`
 	CustomName     string `json:"customName,omitempty"`
 	LogoUrl        string `json:"logoUrl,omitempty"`
+	// DeviceIds is only populated by List(), for the Manage page's per-device
+	// assignment checkboxes; Get()/SaveFull() don't touch it.
+	DeviceIds []string `json:"deviceIds,omitempty"`
 }

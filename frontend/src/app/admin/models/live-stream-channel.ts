@@ -12,6 +12,9 @@ export interface LiveStreamChannel {
   replacedBy?: string;
   customName?: string;
   logoUrl?: string;
+  /** Only populated by list(); the devices this channel is currently exposed
+   * on. */
+  deviceIds?: string[];
 }
 
 export interface ChannelDetail extends LiveStreamChannel {
@@ -44,6 +47,7 @@ export interface ChannelListQuery {
   country: string;
   category: string;
   hasSources: HasSourcesFilter;
+  device: string;
   sort: ChannelSort;
   dir: SortDir;
   page: number;

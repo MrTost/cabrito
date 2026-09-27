@@ -82,6 +82,7 @@ export class ChannelPanel {
       country: this.country(),
       category: this.category(),
       hasSources: this.hasSources(),
+      device: '',
       sort: this.sort(),
       dir: this.dir()
     };
@@ -190,7 +191,8 @@ export class ChannelPanel {
       subdivision: channel.subdivision ?? '',
       launched: channel.launched ?? '',
       closed: channel.closed ?? '',
-      replacedBy: channel.replacedBy ?? ''
+      replacedBy: channel.replacedBy ?? '',
+      deviceIds: channel.deviceIds ?? []
     });
     this.channelForm().reset();
     this.showMore.set(false);
@@ -293,7 +295,8 @@ function emptyChannel(): Required<LiveStreamChannel> {
     subdivision: '',
     launched: '',
     closed: '',
-    replacedBy: ''
+    replacedBy: '',
+    deviceIds: []
   };
 }
 

@@ -43,6 +43,7 @@ func (api *AdminApi) ListChannels(w http.ResponseWriter, r *http.Request) {
 		Country:    query.Get("country"),
 		Category:   query.Get("category"),
 		HasSources: query.Get("hasSources"),
+		Device:     query.Get("device"),
 		Sort:       query.Get("sort"),
 		Dir:        query.Get("dir"),
 		Limit:      pageSize,

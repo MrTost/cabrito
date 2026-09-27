@@ -120,6 +120,7 @@ export class SourceForm {
         country: '',
         category: '',
         hasSources: 'all',
+        device: '',
         sort: 'name',
         dir: 'asc',
         page: 1,

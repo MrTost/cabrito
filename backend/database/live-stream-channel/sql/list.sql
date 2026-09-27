@@ -9,6 +9,9 @@ select ch.channel_id,
        coalesce(ch.replaced_by, '')      as replaced_by,
        coalesce(ch.custom_name, '')      as custom_name,
        coalesce(ch.logo_url, '')         as logo_url,
+       coalesce((select array_agg(cd.device_id)
+                 from cabrito.live_stream_channel_device cd
+                 where cd.channel_id = ch.channel_id), '{}') as device_ids,
        count(*) over ()                  as total_count
 from cabrito.live_stream_channel ch
 where ($1 = ''
@@ -25,3 +28,9 @@ where ($1 = ''
        or ($4 = 'true' and exists(select 1 from cabrito.live_stream_source so where so.channel_id = ch.channel_id))
        or ($4 = 'false' and not exists(select 1 from cabrito.live_stream_source so where so.channel_id = ch.channel_id))
   )
+  and ($7 = '' or exists(
+      select 1
+      from cabrito.live_stream_channel_device cd
+      where cd.channel_id = ch.channel_id
+        and cd.device_id = $7
+  ))

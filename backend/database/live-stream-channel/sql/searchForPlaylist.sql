@@ -13,4 +13,10 @@ from cabrito.live_stream_channel ch
 where (ch.closed is null or ch.closed = '')
   and (ch.replaced_by is null or ch.replaced_by = '')
   and exists(select 1 from cabrito.live_stream_source so where so.channel_id = ch.channel_id)
+  and ($1 = '' or exists(
+      select 1
+      from cabrito.live_stream_channel_device cd
+      where cd.channel_id = ch.channel_id
+        and cd.device_id = $1
+  ))
 order by ch.channel_id
