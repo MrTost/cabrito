@@ -44,6 +44,50 @@ no branches.
 
 ## Maintenance
 
+- [x] Channel metadata for the `brightcove` task (2026-11-15): the channel name
+      is now the site row's `name` (the Brightcove video title — which carries
+      stream-specific suffixes like "CityNews Toronto - 24/7 Livestream" — is
+      only a fallback); the embedding page's `og:image` is stored as the
+      channel's `logo_url` (CityNews's is the on-air "CityNews 24/7" title
+      card); and the row's first `countries`/`cities` value is copied onto the
+      channel as `country_id`/`city` — for these single-page tasks those
+      columns are channel metadata, not the ingest allowlist the iptv-org
+      tasks use. New `cities jsonb` column
+      (`migrations/20261115000000_formiga_scrape_site_cities.sql`);
+      `UpsertMinimal`/`saveSource` take `logoUrl`/`countryId`/`city` and
+      only write them when non-empty, so tasks that don't know them (site
+      scraper, playlist import) leave values set by hand in the admin UI in
+      place. Validated: task run → channel row `CityNews Toronto` / CA /
+      Toronto / logo URL → `tvg-name`/`tvg-logo` in `/api/live/playlist.m3u8`;
+      second run idempotent (one channel row, one source row).
+- [x] Fixed missing audio in proxied master playlists (2026-11-14): the `master.go`
+      output loop only re-emitted `*m3u8.PlaylistItem`s, silently dropping the
+      `*m3u8.MediaItem` entries (the `#EXT-X-MEDIA` lines) that go-m3u8 parsed — so
+      CityNews (ABR variants are video-only; audio lives in a separate rendition,
+      `EXT-X-MEDIA:TYPE=AUDIO,URI="5.m3u8"`) played silently: every variant declared
+      `AUDIO="Audio"` but nothing defined the group. The loop now passes media items
+      through, tokenizing `.m3u8` rendition URIs so they're proxied like variants
+      (non-playlist renditions such as subtitle `.vtt` stay dropped), and suffixes
+      each source's group ids — plus the `AUDIO`/`CLOSED-CAPTIONS` attributes on that
+      source's variants — with the source id, so a channel with several ABR-master
+      sources can't emit two conflicting "Audio" groups. Validated: proxied master →
+      proxied audio rendition → real 96 KB audio `.ts` segment, for both the full-
+      channel and `?sourceId=`-scoped URLs the admin player uses.
+- [x] New formiga task `brightcove` (2026-11-14): resolves the current m3u8 behind a
+      page that embeds a Brightcove player, re-derived on every run — page's
+      `<video-js>` tag (data-account/data-player/data-video-id) → the account's
+      per-player JS build (`players.brightcove.net`, embeds `videoCloud.policyKey`) →
+      the playback API (`edge.api.brightcove.com/playback/v1/...`, key in a
+      `bcov-policy` header; the `?client_id=` query form is rejected) → `sources[0].src`.
+      Re-deriving means CDN path rotation (CityNews's is `.../Regional_Live_6/master.m3u8`)
+      doesn't need reconfiguration; the m3u8 itself is open/tokenless, the policy key is
+      only for the metadata lookup. One `formiga_scrape_site` row per embedding page,
+      `kind = 'brightcove'`, `base_url` = the page (see `backend/.secret/scrape-sites.sql`,
+      gitignored). Channel slug comes from the page host's first subdomain label
+      (`toronto.citynews.ca` → `citynews.toronto`) so regional players under one
+      provider get distinct channels. First row: CityNews Toronto's 24/7 stream.
+      Validated end to end locally: task run → channel + source rows →
+      `/api/live/playlist.m3u8` → proxied master/variant/segment all served.
 - [x] Pin Postgres to `postgres:18` in docker-compose.yml (was unpinned `image: postgres`,
       which had silently resolved to 18 and broke against the old-style
       `/var/lib/postgresql/data` mount — switched the mount to

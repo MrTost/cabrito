@@ -16,6 +16,7 @@ const (
 	siteScraperTaskId     = "site-scraper"
 	iptvOrgDatabaseTaskId = "iptv-org-database"
 	iptvOrgStreamsTaskId  = "iptv-org-streams"
+	brightcoveTaskId      = "brightcove"
 )
 
 // Task is a unit of work formiga can schedule or trigger manually. Run
@@ -49,6 +50,15 @@ func buildRegistry(deps TaskDeps) []Task {
 			DefaultCronExpr: "*/30 * * * *",
 			Run: func(ctx context.Context, log *log.Logger) error {
 				return runSiteScraper(ctx, log, deps)
+			},
+		},
+		{
+			Id:              brightcoveTaskId,
+			Name:            "Brightcove Stream Ingest",
+			Description:     "Resolves the current m3u8 URL behind pages that embed a Brightcove player (formiga_scrape_site rows with kind = brightcove) and upserts it into live_stream_source.",
+			DefaultCronExpr: "*/30 * * * *",
+			Run: func(ctx context.Context, log *log.Logger) error {
+				return runBrightcoveIngest(ctx, log, deps)
 			},
 		},
 		{

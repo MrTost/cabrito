@@ -25,7 +25,7 @@ func (api *Api) Playlist(w http.ResponseWriter, r *http.Request) {
 	for _, channel := range channels {
 		groupTitle := "Uncategorized"
 		if len(channel.Categories) > 0 {
-			groupTitle = strings.Join(channel.Categories, " | ")
+			groupTitle = channel.Categories[0]
 		}
 
 		attrs := fmt.Sprintf(

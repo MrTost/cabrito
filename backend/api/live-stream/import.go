@@ -122,7 +122,7 @@ func (api *LiveStreamApi) resolveChannel(providerId string, entry *types.Importe
 	}
 
 	channelName := firstNonEmpty(entry.TvgName, entry.DisplayName, channelId)
-	if err := api.db.LiveStreamChannel.UpsertMinimal(channelId, channelName, entry.TvgLogo); err != nil {
+	if err := api.db.LiveStreamChannel.UpsertMinimal(channelId, channelName, entry.TvgLogo, "", ""); err != nil {
 		log.Printf("import: error upserting channel %s: %v", channelId, err)
 		return "", false, false
 	}

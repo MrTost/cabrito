@@ -18,9 +18,13 @@ type ScrapeSite struct {
 	CategoryPaths []string
 	UserAgent     string
 	ProviderId    string
-	// Countries and Categories are optional allowlists a task can apply to
-	// narrow what it ingests; an empty list means no restriction.
+	// Countries, Cities and Categories are per-kind: the bulk tasks (iptv-org
+	// ...) use them as allowlists to narrow what they ingest (empty list = no
+	// restriction), while the brightcove task (one row per channel page)
+	// treats the first country/city as metadata copied onto the channel it
+	// creates.
 	Countries  []string
+	Cities     []string
 	Categories []string
 }
 
@@ -47,6 +51,7 @@ func (db *Persist) ListEnabledScrapeSites(kind string) ([]ScrapeSite, error) {
 			&site.UserAgent,
 			&site.ProviderId,
 			&site.Countries,
+			&site.Cities,
 			&site.Categories,
 		); err != nil {
 			return nil, err

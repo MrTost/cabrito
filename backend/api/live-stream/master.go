@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/etherlabsio/go-m3u8/m3u8"
 )
@@ -107,8 +108,38 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 		log.Println("Is playlist master: ", playlist.IsMaster())
 
 		if playlist.IsMaster() {
+			// Group ids on EXT-X-MEDIA lines (e.g. "Audio") are only unique
+			// within one upstream master — two sources of the same channel
+			// commonly define the same group name for different renditions.
+			// Suffix each source's group ids (and the STREAM-INF attributes
+			// that reference them) with the source id so a variant can only
+			// ever point at its own source's renditions.
+			groupSuffix := "-" + source.SourceId
 			for _, item := range playlist.Items {
 				switch item := item.(type) {
+				case *m3u8.MediaItem:
+					// Audio renditions (a separate .m3u8, e.g. CityNews's
+					// "5.m3u8") must be re-served through the proxy like a
+					// variant, so tokenize their URI. Non-playlist renditions
+					// (subtitle .vtt files, ...) can't be proxied, so they
+					// stay dropped as they were before this pass-through.
+					if item.URI != nil {
+						if !strings.HasSuffix(strings.SplitN(*item.URI, "?", 2)[0], ".m3u8") {
+							continue
+						}
+
+						mediaUrl, err := getStreamInfUrl(&source, *item.URI)
+						if err != nil {
+							log.Println("Error parsing media item uri", err)
+							continue
+						}
+
+						*item.URI = mediaUrl
+					}
+
+					item.GroupID += groupSuffix
+
+					masterPlaylist.AppendItem(item)
 				case *m3u8.PlaylistItem:
 					// Modify the EXT-X-STREAM-INF URI
 					playlistUrl, err := getStreamInfUrl(&source, item.URI)
@@ -118,6 +149,12 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 					}
 
 					item.URI = playlistUrl
+
+					for _, group := range []*string{item.Audio, item.ClosedCaptions} {
+						if group != nil {
+							*group += groupSuffix
+						}
+					}
 
 					masterPlaylist.AppendItem(item)
 				}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"log"
+	"sort"
 )
 
 type Persist struct {
@@ -65,6 +66,11 @@ var sqlSearchForPlaylist string
 // SearchForPlaylist returns the channels to include in the exported M3U8.
 // deviceId, when non-empty, restricts this to channels assigned to that
 // device; empty returns every channel with at least one source, as before.
+//
+// Each channel carries at most one category: the alphabetically-first of its
+// linked categories. Clients like UHF render group-title as a single group,
+// so a channel with several categories would otherwise land in a combined
+// "A | B" group instead of any real one.
 func (db *Persist) SearchForPlaylist(deviceId string) ([]types.PlaylistChannel, error) {
 	ctx := context.Background()
 
@@ -112,7 +118,12 @@ func (db *Persist) SearchForPlaylist(deviceId string) ([]types.PlaylistChannel, 
 
 	channels := make([]types.PlaylistChannel, 0, len(order))
 	for _, channelId := range order {
-		channels = append(channels, *channelsById[channelId])
+		channel := channelsById[channelId]
+		if len(channel.Categories) > 1 {
+			sort.Strings(channel.Categories)
+			channel.Categories = channel.Categories[:1]
+		}
+		channels = append(channels, *channel)
 	}
 
 	return channels, nil
@@ -133,15 +144,25 @@ func (db *Persist) Exists(channelId string) (bool, error) {
 //go:embed sql/upsertMinimal.sql
 var sqlUpsertMinimal string
 
-func (db *Persist) UpsertMinimal(channelId, channelName, logoUrl string) error {
+// UpsertMinimal creates the channel if it's missing and refreshes its
+// display name; logoUrl/countryId/city are only written when non-empty, so
+// a task that doesn't know them leaves whatever is already stored in place
+// (e.g. a value set by hand through the admin UI).
+func (db *Persist) UpsertMinimal(channelId, channelName, logoUrl, countryId, city string) error {
 	ctx := context.Background()
 
-	var logoUrlParam interface{}
+	var logoUrlParam, countryIdParam, cityParam interface{}
 	if logoUrl != "" {
 		logoUrlParam = logoUrl
 	}
+	if countryId != "" {
+		countryIdParam = countryId
+	}
+	if city != "" {
+		cityParam = city
+	}
 
-	_, err := db.pool.Exec(ctx, sqlUpsertMinimal, channelId, channelName, logoUrlParam)
+	_, err := db.pool.Exec(ctx, sqlUpsertMinimal, channelId, channelName, logoUrlParam, countryIdParam, cityParam)
 
 	return err
 }

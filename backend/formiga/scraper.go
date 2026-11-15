@@ -168,7 +168,8 @@ func scrapeChannelLinks(ctx context.Context, client *http.Client, deps TaskDeps,
 			continue
 		}
 
-		if err := saveSource(deps, site.ProviderId, pageUrl, link.name, streamUrl, site.UserAgent, referer, check); err != nil {
+		slug := strings.TrimSuffix(path.Base(pageUrl), ".html")
+		if err := saveSource(deps, site.ProviderId, slug, pageUrl, link.name, streamUrl, site.UserAgent, referer, "", "", "", check); err != nil {
 			logger.Printf("%s: failed to save: %v", link.name, err)
 			saveFailed++
 			skipped++
@@ -199,14 +200,16 @@ func extractM3U8(body string) string {
 	return m3u8Pattern.FindString(unescapeJSString(body))
 }
 
-func saveSource(deps TaskDeps, providerId, pageUrl, name, streamUrl, userAgent, referer string, check StreamCheck) error {
-	slug := strings.TrimSuffix(path.Base(pageUrl), ".html")
+// logoUrl/countryId/city are channel metadata the task may know about the
+// page it scraped (the brightcove task passes the page's og:image and the
+// site row's country/city); empty values leave whatever is stored in place.
+func saveSource(deps TaskDeps, providerId, slug, pageUrl, name, streamUrl, userAgent, referer, logoUrl, countryId, city string, check StreamCheck) error {
 	if slug == "" || slug == "." || slug == "/" {
 		return fmt.Errorf("could not derive a slug from %s", pageUrl)
 	}
 	channelId := providerId + "." + slug
 
-	if err := deps.LiveChannels.UpsertMinimal(channelId, name, ""); err != nil {
+	if err := deps.LiveChannels.UpsertMinimal(channelId, name, logoUrl, countryId, city); err != nil {
 		return fmt.Errorf("upserting channel: %w", err)
 	}
 
