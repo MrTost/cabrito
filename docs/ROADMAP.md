@@ -44,6 +44,41 @@ no branches.
 
 ## Maintenance
 
+- [ ] New formiga task `ppv` (2026-11-15, **phased; Phase 1 catalog built +
+      resolve/verify validated end-to-end**): the ppv.st "Live Now" ingest, reshaped per
+      `tmp/ppv/DESIGN.md`. `GET api.ppv.st/api/streams` (category → events tree, backup host
+      `api.ppv.cx`) → keep every `always_live` event and every event whose
+      `starts_at <= now <= ends_at` (incl. substreams as alternate qualities/feeds under the
+      parent's channel slug). **The m3u8 resolution**: the m3u8 isn't in the API — it lives
+      behind each event's embed page (`<embed>/fetch`), decoded by a packed JS+WASM runtime
+      to a signed, time-boxed `*.indianservers.st/secure/<token>/<start>/<end>/<tag>/
+      index.m3u8` needing `Origin`/`Referer` from the embed host. The token is unforgeable
+      and the obfuscation can't be cracked statically (see `tmp/ppv/RECON.md §7`), so the
+      path is a **headless-browser helper** (`backend/formiga/ppv-helper/resolve.js`,
+      puppeteer-core) exec'd per event when `PPV_HELPER` is set, else log + skip; the pure-Go
+      resolver stays as the `ppv-probe` diagnostic. **Validated on the dev Mac (2026-11-15):**
+      `ppv-probe nfl-network --browser --verify` resolves the m3u8 (host rotated to
+      `bharat.indianservers.st` between runs — nothing hardcodes it) and `checkStream` returns
+      `OK=true 1920x1080 ~370ms`.
+      - **Phase 1 (catalog, BUILT):** live events grouped into `PPV | <Category>` groups
+      (`ppv-<slug>` / `PPV | <Category>`, idempotent create + link via
+      `LiveChannelCategories.Save`); the event's channel (name + ppv `poster` logo) linked in;
+      ended events dropped each run (`DeleteStaleForProvider` guarded on a non-empty keep set
+      — a failed/empty fetch never wipes the provider); 3h refresh (`0 */3 * * *`). New
+      `Unlink(channelId,categoryId)` on the category join is the only new DB primitive. Source
+      path unchanged (pre-resolve; playable now). Needs the `kind='ppv'` row + `PPV_HELPER` +
+      a host that reaches the embed network + Chrome.
+      - **Phase 2 (deferred):** 24/7 channels (CNN, Fox News, …) attach to existing channels
+      via an editable name map + create-if-absent, as a failover source.
+      - **Phase 3 (deferred, architectural):** lazy resolution — store a resolve reference on
+      the source; a warm-pool resolver on the formiga service; the proxy `Master` resolves for
+      `ProviderId=="ppv"` and caches the result (fixes the time-boxed token going stale
+      mid-session, which the proxy's per-request re-fetch exposes).
+      - **Deferred within Phase 1:** per-device "pick PPV category" batch-assign (the
+      channel↔device join + admin endpoint already exist per-channel), start/end display (EPG
+      is a static JSON blob, not a program schedule), "PPV at top of UHF" (no category order
+      column; UHF-app-dependent).
+      `cabrito-server ppv-probe` subcommand in `main.go`; task registered in `buildRegistry`.
 - [x] Channel metadata for the `brightcove` task (2026-11-15): the channel name
       is now the site row's `name` (the Brightcove video title — which carries
       stream-specific suffixes like "CityNews Toronto - 24/7 Livestream" — is

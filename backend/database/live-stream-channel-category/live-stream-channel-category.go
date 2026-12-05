@@ -35,3 +35,20 @@ func (db *Persist) Save(channelId string, categoryId string) error {
 
 	return nil
 }
+
+//go:embed sql/unlink.sql
+var sqlUnlink string
+
+// Unlink removes a single channel↔category link, so an ended event drops out of
+// its "PPV | <Category>" group without touching the channel row itself (the
+// channel may reappear in a later event under the same group).
+func (db *Persist) Unlink(channelId, categoryId string) error {
+	ctx := context.Background()
+
+	_, err := db.pool.Exec(
+		ctx,
+		sqlUnlink,
+		channelId,
+		categoryId)
+	return err
+}

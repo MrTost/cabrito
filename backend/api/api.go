@@ -55,7 +55,9 @@ func Create(db *database.Persist) *http.ServeMux {
 	mux.HandleFunc("GET /api/formiga/executions/{executionId}/logs", apiFormiga.StreamExecutionLog)
 	mux.HandleFunc("GET /api/formiga/logs", apiFormiga.StreamLogs)
 
-	apiLiveStream := live_stream.Create(db)
+	// The proxy dials formiga's on-demand ppv resolver to re-resolve a stale
+	// ppv source's m3u8 at play time; apiFormiga implements PpvResolver.
+	apiLiveStream := live_stream.Create(db, apiFormiga)
 	mux.HandleFunc("GET /api/live/stream/source", apiLiveStream.SearchSource)
 	mux.HandleFunc("POST /api/live/stream/proxy", apiLiveStream.ProxyEncoder)
 	mux.HandleFunc("POST /api/live/stream/import", apiLiveStream.ImportPlaylist)

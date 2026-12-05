@@ -1,0 +1,12 @@
+{
+  "name": "cabrito-ppv-helper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Headless-browser resolver for ppv.st embed m3u8 (see resolve.js). The Go ppv task execs this.",
+  "bin": {
+    "ppv-resolve": "resolve.js"
+  },
+  "dependencies": {
+    "puppeteer-core": "^23.0.0"
+  }
+}

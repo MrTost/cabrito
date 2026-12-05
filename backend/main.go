@@ -20,6 +20,22 @@ func main() {
 		return
 	}
 
+	if len(os.Args) > 1 && os.Args[1] == "ppv-probe" {
+		if err := formiga.RunPpvProbe(os.Args[2:]); err != nil {
+			log.Printf("ppv-probe: %v", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	if len(os.Args) > 1 && os.Args[1] == "ppv-ingest" {
+		if err := formiga.RunPpvIngestOnce(os.Args[2:]); err != nil {
+			log.Printf("ppv-ingest: %v", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	runCabritoServer()
 }
 

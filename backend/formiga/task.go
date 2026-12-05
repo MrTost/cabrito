@@ -62,6 +62,15 @@ func buildRegistry(deps TaskDeps) []Task {
 			},
 		},
 		{
+			Id:              ppvTaskId,
+			Name:            "PPV Live Ingest",
+			Description:     "Fetches ppv.st's Live Now list (api.ppv.st/api/streams) and ingests each currently-live event into the catalog: a 'PPV | <Category>' group per event category, the event's channel (name + ppv logo) linked into it, and the event's m3u8 (resolved via a headless-browser helper) as a source. Ended events are dropped each run. Refreshes every 3h.",
+			DefaultCronExpr: "0 */3 * * *",
+			Run: func(ctx context.Context, log *log.Logger) error {
+				return runPpvIngest(ctx, log, deps, 0, true)
+			},
+		},
+		{
 			Id:              iptvOrgDatabaseTaskId,
 			Name:            "IPTV-Org Database Ingest",
 			Description:     "Ingests channel and category metadata (and downloads logos) from the iptv-org/database GitHub repo into the channel catalog.",

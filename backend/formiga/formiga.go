@@ -13,6 +13,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"net/http"
 	"os"
 
 	"google.golang.org/grpc"
@@ -48,6 +49,21 @@ func Run() {
 
 	grpcServer := grpc.NewServer()
 	pb.RegisterFormigaServer(grpcServer, newGrpcServer(manager))
+
+	// The on-demand ppv resolver the proxy dials at play time (see ppv_resolve.go).
+	// Loopback HTTP — not gRPC, because the Formiga gRPC service can't be
+	// regenerated without protoc. Started before the blocking gRPC serve below.
+	resolveAddr := cfg.FormigaResolveAddr
+	resolveServer := &http.Server{
+		Addr:    resolveAddr,
+		Handler: resolveMux(),
+	}
+	go func() {
+		log.Printf("Formiga ppv resolver listening on %s", resolveAddr)
+		if err := resolveServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("Formiga ppv resolver: %v", err)
+		}
+	}()
 
 	log.Printf("Formiga is running on %s", cfg.FormigaGrpcAddr)
 

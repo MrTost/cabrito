@@ -4,7 +4,9 @@ import (
 	"cabrito/types"
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"log"
 	"sort"
@@ -139,6 +141,28 @@ func (db *Persist) Exists(channelId string) (bool, error) {
 	err := db.pool.QueryRow(ctx, sqlExists, channelId).Scan(&exists)
 
 	return exists, err
+}
+
+//go:embed sql/findByName.sql
+var sqlFindByName string
+
+// FindByName returns the id of the first channel whose name matches
+// case-insensitively, or ("", false) when none. The ppv 24/7 attach uses it to
+// link a ppv channel onto an existing one instead of creating a duplicate.
+func (db *Persist) FindByName(channelName string) (string, bool, error) {
+	ctx := context.Background()
+
+	var channelId string
+	err := db.pool.QueryRow(ctx, sqlFindByName, channelName).Scan(&channelId)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// No match is a normal outcome, not an error: the found bool says so.
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+
+	return channelId, channelId != "", nil
 }
 
 //go:embed sql/upsertMinimal.sql

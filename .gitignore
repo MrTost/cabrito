@@ -6,3 +6,4 @@
 /backend/webapp/
 /backend/.secret/
 /backend/config.json
+/backend/formiga/ppv-helper/node_modules/

@@ -58,6 +58,15 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 	client := &http.Client{}
 
 	for _, source := range sources {
+		// A ppv source's stored m3u8 carries a time-boxed indianservers token, so
+		// re-resolve a fresh one on demand before using it; fall back to the
+		// stored URL if the resolver is unavailable or fails (see ppv-resolve.go).
+		if source.ProviderId == "ppv" {
+			if fresh, ok := api.resolvePpvSource(r.Context(), source); ok {
+				source = fresh
+			}
+		}
+
 		// An explicitly requested source is always tried, so it can be previewed
 		// even while the health tracker has it flagged down.
 		if sourceId == "" && api.health.IsDown(source.SourceId) {
