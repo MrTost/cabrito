@@ -8,7 +8,9 @@ Type=simple
 User=cabrito
 WorkingDirectory=/home/cabrito/cabrito-app/backend
 Environment=PATH=/home/cabrito/go-toolchain/bin:/usr/bin:/bin
-ExecStart=/home/cabrito/cabrito-bin/cabrito-server formiga
+# The wrapper exports the PPV_* env vars the ppv task needs (PPV_HELPER,
+# PPV_NODE, PPV_CHROME); it lives in scripts/bin/ so they travel with the repo.
+ExecStart=/home/cabrito/cabrito-app/backend/scripts/bin/run-formiga.sh
 Restart=on-failure
 RestartSec=5
 

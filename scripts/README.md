@@ -11,7 +11,10 @@ already runs cabrito).
   deploy replaces it.
 - `systemd/formiga.service` / `formiga.path` / `formiga-restart.service` — the
   background task scheduler. Same binary as cabrito, invoked with a `formiga`
-  argument (see `backend/main.go`); same watch-and-restart pattern.
+  argument (see `backend/main.go`); same watch-and-restart pattern. The service
+  runs through `bin/run-formiga.sh`, which exports the `PPV_*` env vars the ppv
+  task needs.
+- `bin/run-formiga.sh` — formiga's env wrapper (PPV_HELPER/PPV_NODE/PPV_CHROME).
 - `install-services.sh` — copies those units into `/etc/systemd/system`,
   reloads systemd, and enables + starts them. Safe to re-run.
 

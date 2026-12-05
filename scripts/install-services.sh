@@ -35,6 +35,12 @@ for service in "${services[@]}"; do
   done
 done
 
+# The formiga unit's ExecStart points at scripts/bin/run-formiga.sh in the
+# checkout; make sure it's executable so the unit can start.
+if [[ -f "$SCRIPT_DIR/bin/run-formiga.sh" ]]; then
+  chmod +x "$SCRIPT_DIR/bin/run-formiga.sh"
+fi
+
 systemctl daemon-reload
 
 for service in "${services[@]}"; do
