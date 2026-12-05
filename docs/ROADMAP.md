@@ -280,6 +280,13 @@ Backend-only deploy (frontend still parked) via git-push-to-deploy:
       are pruned each tick. It never gives up — an IPTV source can come back
       at any time — it just stops hammering long-dead ones every 30s.
       Unit tested (`probeBackoffDelay`/`probeDue`/`pruneProbeState`).
+- [x] Fixed `down_since` persist violating `provider_id` not-null (2026-12-05,
+      found on QA): `set_health_clock.sql` was an upsert (`insert ... on
+      conflict`), so persisting the outage clock for a source id the proxy
+      couldn't resolve to a full row failed with a not-null constraint error
+      on `provider_id` (logged, clock never written — those sources would
+      never age out). It's now update-only: the clock is only meaningful for
+      sources that already exist, and the proxy never needs to create rows.
 - [x] Auto-blacklist / delete of long-dead sources (2026-12-05): sources
       down 7+ days straight are acted on by a new daily formiga task
       (`source-cleanup`, `0 4 * * *`), using two new pieces:

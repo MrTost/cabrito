@@ -560,6 +560,9 @@ var sqlSetHealthClock string
 
 // SetDownSince persists the start of a source's outage streak (the health
 // tracker's in-memory clock, made restart-durable for the cleanup task).
+// Update-only on purpose: an insert here would violate provider_id's
+// not-null constraint for any source id the proxy doesn't have a full row
+// for, and the clock is only ever meaningful for sources that already exist.
 func (db *Persist) SetDownSince(sourceId string, since time.Time) error {
 	ctx := context.Background()
 
