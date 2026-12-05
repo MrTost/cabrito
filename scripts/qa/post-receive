@@ -1,0 +1,45 @@
+#!/bin/bash
+# QA deploy hook (installed at /home/cabrito/cabrito.git/hooks/post-receive).
+# Checked out into cabrito-app, rebuilt, and the binary renamed into place;
+# cabrito.path/cabrito-restart.service then restart cabrito.service
+# automatically. See docs/ROADMAP.md ("QA deployment").
+#
+# Since 2026-12-05 this also builds the Angular frontend (Node 22 in user
+# space at ~/node-v22, since the box's system Node is too old for Angular
+# 22), so the UI ships with every deploy. A frontend build failure does NOT
+# block the backend deploy: the previous webapp output stays in place and the
+# old UI keeps serving while the error is logged here.
+set -e
+
+export HOME=/home/cabrito
+export PATH=$HOME/node-v22/bin:$HOME/go-toolchain/bin:$PATH
+
+WORK_TREE=/home/cabrito/cabrito-app
+GIT_DIR=/home/cabrito/cabrito.git
+BIN_DIR=/home/cabrito/cabrito-bin
+
+echo "--- Deploying to $WORK_TREE ---"
+git --work-tree="$WORK_TREE" --git-dir="$GIT_DIR" checkout -f main
+
+echo "--- Building frontend ---"
+cd "$WORK_TREE/frontend"
+if npm ci --no-audit --no-fund && npm run build; then
+  echo "--- Frontend built ---"
+else
+  echo "--- Frontend build FAILED — keeping the previous webapp output ---" >&2
+fi
+
+cd "$WORK_TREE/backend"
+
+# Fallback for a fresh box (or a failed first frontend build): the go:embed
+# needs at least webapp/browser/index.html to compile.
+mkdir -p webapp/browser
+if [ ! -f webapp/browser/index.html ]; then
+  printf '<html><body>Cabrito backend is running (frontend not built yet)</body></html>' > webapp/browser/index.html
+fi
+
+echo "--- Building backend ---"
+go build -o "$BIN_DIR/cabrito-server.new" .
+mv -f "$BIN_DIR/cabrito-server.new" "$BIN_DIR/cabrito-server"
+
+echo "--- Deployed. cabrito.path will restart the service automatically. ---"
