@@ -219,6 +219,18 @@ Backend-only deploy (frontend still parked) via git-push-to-deploy:
      running. Fixed by pointing the path unit at a small oneshot wrapper, `cabrito-restart.service`
      (`ExecStart=systemctl restart cabrito.service`), which actually forces the restart. Both unit files
      updated on the box (root, one more one-time step).
+- **Unit rename (2026-12-05):** the box ran two overlapping formiga unit
+  families — the repo's original `formiga.*` (ExecStart = bare binary, no
+  `PPV_*` env) and a hand-made `cabrito-formiga.*` (ExecStart =
+  `run-formiga.sh` with the env). Both watched the same binary path, so every
+  deploy restarted both and they fought over ports 9090/9091; when the
+  env-less one won, every ppv re-resolve 503'd (`PpvBrowserNotConfigured`)
+  and playback fell back to expired stored URLs (403 "invalid playlist").
+  The repo units are now named `cabrito-formiga.*` (matching what was
+  running), ExecStart points at `cabrito-bin/run-formiga.sh` (installed by
+  `install-services.sh`), and the installer disables + removes any leftover
+  `formiga.*` family. The old family was removed from the QA box by hand
+  first; verified one formiga process holds both ports afterwards.
 - First real import validated (see Phase 2 below): 8 channels from `iptv-org/iptv`'s Brazil playlist,
   full proxy chain confirmed working end-to-end (master → variant → a real 2.4MB `.ts` segment fetched
   through the proxy with the correct passed-through `video/MP2T` content type).

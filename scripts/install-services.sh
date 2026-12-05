@@ -18,7 +18,7 @@ UNIT_DIR="$SCRIPT_DIR/systemd"
 UNIT_TARGET=/etc/systemd/system
 
 if [[ $# -eq 0 ]]; then
-  services=(cabrito formiga)
+  services=(cabrito cabrito-formiga)
 else
   services=("$@")
 fi
@@ -35,11 +35,26 @@ for service in "${services[@]}"; do
   done
 done
 
-# The formiga unit's ExecStart points at scripts/bin/run-formiga.sh in the
-# checkout; make sure it's executable so the unit can start.
+# The cabrito-formiga unit's ExecStart points at cabrito-bin/run-formiga.sh
+# (next to the binary, not the checkout); install the wrapper there and make
+# sure it's executable so the unit can start.
+BIN_DIR=/home/cabrito/cabrito-bin
 if [[ -f "$SCRIPT_DIR/bin/run-formiga.sh" ]]; then
-  chmod +x "$SCRIPT_DIR/bin/run-formiga.sh"
+  install -m 0755 "$SCRIPT_DIR/bin/run-formiga.sh" "$BIN_DIR/run-formiga.sh"
 fi
+
+# Boxes set up before the 2026-12-05 unit rename still have the old
+# formiga.{service,path} + formiga-restart.service family installed and
+# enabled. Two families watching the same binary path fight over formiga's
+# ports (9090/9091) on every deploy — and the old one runs without the
+# PPV_* env, which silently breaks ppv re-resolution. Remove them if found.
+for old in formiga.service formiga.path formiga-restart.service; do
+  if [[ -e "$UNIT_TARGET/$old" ]]; then
+    echo "--- Removing stale unit $old (pre-rename family) ---"
+    systemctl disable --now "$old" 2>/dev/null || true
+    rm -f "$UNIT_TARGET/$old"
+  fi
+done
 
 systemctl daemon-reload
 

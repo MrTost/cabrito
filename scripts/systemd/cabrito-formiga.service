@@ -1,0 +1,20 @@
+[Unit]
+Description=Cabrito formiga background tasks (scrapers, ppv ingest)
+After=network.target postgresql.service cabrito.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=cabrito
+WorkingDirectory=/home/cabrito/cabrito-app/backend
+Environment=PATH=/usr/bin:/bin
+# The wrapper exports the PPV_* env vars the ppv task needs (PPV_HELPER,
+# PPV_NODE, PPV_CHROME). It's installed to cabrito-bin/ next to the binary
+# (install-services.sh copies it there) so the unit doesn't depend on the
+# checkout's layout.
+ExecStart=/home/cabrito/cabrito-bin/run-formiga.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+[Unit]
+Description=Restart cabrito-formiga.service after a new deploy
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart cabrito-formiga.service

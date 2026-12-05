@@ -1,9 +1,0 @@
-[Unit]
-Description=Restart Formiga when its binary is redeployed
-
-[Path]
-PathModified=/home/cabrito/cabrito-bin/cabrito-server
-Unit=formiga-restart.service
-
-[Install]
-WantedBy=multi-user.target
