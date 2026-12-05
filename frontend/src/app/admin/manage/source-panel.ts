@@ -88,7 +88,7 @@ export class SourcePanel {
     this.loading.set(true);
     this.error.set('');
     this.request = this.sourceService
-      .list('', unassigned ? '' : channel!.channelId, unassigned, 1, PAGE_SIZE)
+      .list('', unassigned ? '' : channel!.channelId, unassigned, false, 1, PAGE_SIZE)
       .subscribe({
         next: (result) => {
           this.sources.set(result.items);
@@ -117,7 +117,7 @@ export class SourcePanel {
     const nextPage = this.page() + 1;
     this.loadingMore.set(true);
     this.sourceService
-      .list('', unassigned ? '' : channel!.channelId, unassigned, nextPage, PAGE_SIZE)
+      .list('', unassigned ? '' : channel!.channelId, unassigned, false, nextPage, PAGE_SIZE)
       .subscribe({
         next: (result) => {
           this.sources.update((sources) => [...sources, ...result.items]);
@@ -196,6 +196,13 @@ export class SourcePanel {
         this.formError.set(errorMessage(err, 'Failed to save source'));
         this.saving.set(false);
       }
+    });
+  }
+
+  toggleBlacklist(source: LiveStreamSource): void {
+    this.sourceService.setBlacklisted(source.sourceId, !source.blacklisted).subscribe({
+      next: () => this.reset(),
+      error: (err) => this.error.set(errorMessage(err, 'Failed to update blacklist'))
     });
   }
 

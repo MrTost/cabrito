@@ -68,10 +68,16 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// An explicitly requested source is always tried, so it can be previewed
-		// even while the health tracker has it flagged down.
-		if sourceId == "" && api.health.IsDown(source.SourceId) {
-			log.Printf("Skipping known-down source: %s", source.SourceId)
-			continue
+		// even while the health tracker has it flagged down or it's blacklisted.
+		if sourceId == "" {
+			if source.Blacklisted {
+				log.Printf("Skipping blacklisted source: %s", source.SourceId)
+				continue
+			}
+			if api.health.IsDown(source.SourceId) {
+				log.Printf("Skipping known-down source: %s", source.SourceId)
+				continue
+			}
 		}
 
 		masterUrl, err := url.JoinPath(source.SourceUrl, source.SourceFile)
@@ -113,6 +119,7 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 		}
 
 		api.health.RecordSuccess(source.SourceId)
+		api.clearDownSince(source.SourceId)
 
 		log.Println("Is playlist master: ", playlist.IsMaster())
 

@@ -176,6 +176,11 @@ select {
     background: #eef0f3;
     color: #4b5563;
   }
+
+  &.badge-warn {
+    background: #fdf3e0;
+    color: #9a6700;
+  }
 }
 
 .alert {

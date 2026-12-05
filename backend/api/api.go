@@ -43,6 +43,7 @@ func Create(db *database.Persist) *http.ServeMux {
 	mux.HandleFunc("POST /api/admin/sources", apiAdmin.CreateSource)
 	mux.HandleFunc("GET /api/admin/sources/{sourceId}", apiAdmin.GetSource)
 	mux.HandleFunc("PUT /api/admin/sources/{sourceId}", apiAdmin.UpdateSource)
+	mux.HandleFunc("PUT /api/admin/sources/{sourceId}/blacklist", apiAdmin.SetSourceBlacklisted)
 	mux.HandleFunc("DELETE /api/admin/sources/{sourceId}", apiAdmin.DeleteSource)
 	mux.HandleFunc("GET /api/admin/logs", apiAdmin.StreamLogs)
 
@@ -59,6 +60,7 @@ func Create(db *database.Persist) *http.ServeMux {
 	// ppv source's m3u8 at play time; apiFormiga implements PpvResolver.
 	apiLiveStream := live_stream.Create(db, apiFormiga)
 	mux.HandleFunc("GET /api/live/stream/source", apiLiveStream.SearchSource)
+	mux.HandleFunc("GET /api/live/stream/health", apiLiveStream.HealthStatuses)
 	mux.HandleFunc("POST /api/live/stream/proxy", apiLiveStream.ProxyEncoder)
 	mux.HandleFunc("POST /api/live/stream/import", apiLiveStream.ImportPlaylist)
 	mux.HandleFunc("GET /api/live/stream/{channelId}/index.m3u8", apiLiveStream.Master)

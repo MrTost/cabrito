@@ -18,4 +18,15 @@ type LiveStreamSourceDto struct {
 	SourceFile     string `json:"sourceFile,omitempty"`
 	Resolution     string `json:"resolution,omitempty"`
 	ScanStatus     string `json:"scanStatus,omitempty"`
+	// Blacklisted is set from the admin UI (or the auto-cleanup task) to keep
+	// this source out of the master playlist for new playback sessions.
+	// Read-only through the CRUD endpoints (the dedicated blacklist toggle
+	// owns it) so a generic update can't silently clear it.
+	Blacklisted bool `json:"blacklisted"`
+	// BlacklistReason is "manual" (admin UI) or "auto-unhealthy" (cleanup
+	// task); "" when not blacklisted.
+	BlacklistReason string `json:"blacklistReason,omitempty"`
+	// DownSince is when the current outage started (RFC3339), "" when the
+	// source isn't in an outage.
+	DownSince string `json:"downSince,omitempty"`
 }

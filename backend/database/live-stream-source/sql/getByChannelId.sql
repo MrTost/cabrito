@@ -10,6 +10,7 @@ select source_id,
        source_headers,
        source_query,
        source_stream_key,
-       COALESCE(resolution, '')   as resolution
+       COALESCE(resolution, '')   as resolution,
+       blacklisted
 from cabrito.live_stream_source
 where channel_id = $1

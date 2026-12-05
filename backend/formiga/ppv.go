@@ -219,6 +219,15 @@ func ingestPpvSite(ctx context.Context, client *http.Client, deps TaskDeps, site
 	// prune — only a full run cleans up. A --no-cleanup full run also skips it.
 	shouldCleanup := cleanup && limit <= 0
 
+	// Persist the keep set for the source-cleanup task (the authority on
+	// "still offered upstream" vs "gone"). Only a full run's set is complete
+	// enough to record; a partial run leaves the previous row in place.
+	if shouldCleanup {
+		if err := deps.SourceKeeps.UpsertSourceKeep(site.ProviderId, keepSourceIds); err != nil {
+			logger.Printf("ppv: failed to record keep set: %v", err)
+		}
+	}
+
 	// Optional 24/7 name map (PPV_247_MAP): point a ppv 24/7 channel at a
 	// specific existing channel when a plain name match is ambiguous (e.g. "CNN"
 	// vs "CNN International"). Unset => name-match + create-if-absent only.

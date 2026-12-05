@@ -61,6 +61,7 @@ func (api *LiveStreamApi) Segment(w http.ResponseWriter, r *http.Request) {
 		api.health.RecordFailure(sourceId)
 	} else {
 		api.health.RecordSuccess(sourceId)
+		api.clearDownSince(sourceId)
 	}
 
 	if contentType := resp.Header.Get("Content-Type"); contentType != "" {

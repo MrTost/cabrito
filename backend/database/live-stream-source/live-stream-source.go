@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"log"
+	"time"
 )
 
 type Persist struct {
@@ -41,6 +42,7 @@ func (db *Persist) GetBySourceId(sourceId string) (types.LiveStreamSource, error
 		&source.SourceQuery,
 		&source.SourceStreamKey,
 		&source.Resolution,
+		&source.Blacklisted,
 	)
 
 	return source, err
@@ -92,6 +94,7 @@ func (db *Persist) GetByChannelId(channelId string) ([]types.LiveStreamSource, e
 			&source.SourceQuery,
 			&source.SourceStreamKey,
 			&source.Resolution,
+			&source.Blacklisted,
 		)
 		if err != nil {
 			log.Fatalf("Error scanning row: %v\n", err)
@@ -411,6 +414,9 @@ func (db *Persist) GetDto(sourceId string) (types.LiveStreamSourceDto, error) {
 		&source.SourceUrl,
 		&source.SourceFile,
 		&source.Resolution,
+		&source.Blacklisted,
+		&source.BlacklistReason,
+		&source.DownSince,
 		&source.ScanStatus)
 
 	return source, err
@@ -423,10 +429,10 @@ var sqlList string
 // number that match (ignoring limit/offset), for pagination. When unassigned
 // is true, only sources with no channel_id are returned (channelId is
 // ignored).
-func (db *Persist) List(search, channelId string, unassigned bool, limit, offset int) ([]types.LiveStreamSourceDto, int, error) {
+func (db *Persist) List(search, channelId string, unassigned, blacklistedOnly bool, limit, offset int) ([]types.LiveStreamSourceDto, int, error) {
 	ctx := context.Background()
 
-	rows, err := db.pool.Query(ctx, sqlList, search, channelId, unassigned, limit, offset)
+	rows, err := db.pool.Query(ctx, sqlList, search, channelId, unassigned, limit, offset, blacklistedOnly)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -452,6 +458,9 @@ func (db *Persist) List(search, channelId string, unassigned bool, limit, offset
 			&source.SourceUrl,
 			&source.SourceFile,
 			&source.Resolution,
+			&source.Blacklisted,
+			&source.BlacklistReason,
+			&source.DownSince,
 			&source.ScanStatus,
 			&total); err != nil {
 			return nil, 0, err
@@ -525,6 +534,83 @@ func (db *Persist) Update(source *types.LiveStreamSourceDto) error {
 	}
 
 	return nil
+}
+
+//go:embed sql/set_blacklist_reason.sql
+var sqlSetBlacklistReason string
+
+// SetBlacklisted marks a source blacklisted (kept out of the master playlist
+// for new playback sessions) or not, recording who did it: "manual" (admin
+// UI) or "auto-unhealthy" (the cleanup task, after 7+ days down). Unlisting
+// also clears the persisted outage clock, so a source lifted by hand gets a
+// fresh 7-day window instead of being re-blacklisted on the next cleanup.
+func (db *Persist) SetBlacklisted(sourceId string, blacklisted bool, reason string) (bool, error) {
+	ctx := context.Background()
+
+	tag, err := db.pool.Exec(ctx, sqlSetBlacklistReason, sourceId, blacklisted, reason)
+	if err != nil {
+		return false, err
+	}
+
+	return tag.RowsAffected() > 0, nil
+}
+
+//go:embed sql/set_health_clock.sql
+var sqlSetHealthClock string
+
+// SetDownSince persists the start of a source's outage streak (the health
+// tracker's in-memory clock, made restart-durable for the cleanup task).
+func (db *Persist) SetDownSince(sourceId string, since time.Time) error {
+	ctx := context.Background()
+
+	_, err := db.pool.Exec(ctx, sqlSetHealthClock, sourceId, since)
+	return err
+}
+
+//go:embed sql/clear_health_clock.sql
+var sqlClearHealthClock string
+
+// ClearDownSince clears a source's persisted outage clock — called when the
+// source's next fetch succeeds.
+func (db *Persist) ClearDownSince(sourceId string) error {
+	ctx := context.Background()
+
+	_, err := db.pool.Exec(ctx, sqlClearHealthClock, sourceId)
+	return err
+}
+
+// AgingDownSource is a source whose persisted outage has lasted past the
+// given cutoff — the cleanup task's input.
+type AgingDownSource struct {
+	SourceId   string
+	ProviderId string
+	DownSince  time.Time
+}
+
+//go:embed sql/selectAgingDownSources.sql
+var sqlSelectAgingDownSources string
+
+// SelectAgingDownSources returns every source whose down_since is at or
+// before cutoff (i.e. it has been down that long, continuously).
+func (db *Persist) SelectAgingDownSources(cutoff time.Time) ([]AgingDownSource, error) {
+	ctx := context.Background()
+
+	rows, err := db.pool.Query(ctx, sqlSelectAgingDownSources, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var sources []AgingDownSource
+	for rows.Next() {
+		var source AgingDownSource
+		if err := rows.Scan(&source.SourceId, &source.ProviderId, &source.DownSince); err != nil {
+			return nil, err
+		}
+		sources = append(sources, source)
+	}
+
+	return sources, rows.Err()
 }
 
 //go:embed sql/delete.sql

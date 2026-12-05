@@ -123,6 +123,18 @@ func ingestIptvOrgStreamsSite(ctx context.Context, client *http.Client, deps Tas
 		logger.Printf("%s: failed to clean up stale unassigned sources: %v", site.Name, err)
 	}
 
+	// Record what this run still offers upstream, for the source-cleanup
+	// task's "gone from upstream" deletion rule. keepIds holds every entry
+	// that verified and was saved this run; an entry upstream dropped entirely
+	// is absent from it, which is exactly the deletion signal the cleanup task
+	// reads. (An entry that's still listed but fails verification today isn't
+	// in keepIds either — but it also isn't deleted by the per-run stale
+	// cleanup, and the source-cleanup task only deletes what's been down 7+
+	// days, so a one-run verify blip can't destroy a source.)
+	if err := deps.SourceKeeps.UpsertSourceKeep(site.ProviderId, keepIds); err != nil {
+		logger.Printf("%s: failed to record keep set: %v", site.Name, err)
+	}
+
 	logger.Printf("%s: %d matched, %d saved unmatched (for manual linking), %d dead, %d skipped, %d stale unassigned removed",
 		site.Name, matched, unmatchedSaved, dead, skipped, removed)
 

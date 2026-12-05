@@ -119,7 +119,28 @@
               @if (source.scanStatus && source.scanStatus !== 'COMPLETED') {
                 <span class="badge badge-closed" [title]="source.scanStatus">scan error</span>
               }
+              @if (source.blacklisted) {
+                <span
+                  class="badge badge-muted"
+                  [class.badge-warn]="source.blacklistReason === 'auto-unhealthy'"
+                  [title]="source.blacklistReason === 'auto-unhealthy'
+                    ? 'Auto-blacklisted by the cleanup task after 7+ days down'
+                    : 'Kept out of the master playlist for new playback sessions'"
+                >
+                  {{ source.blacklistReason === 'auto-unhealthy' ? 'auto-blacklisted' : 'blacklisted' }}
+                </span>
+              }
               <span class="row-actions">
+                <button
+                  type="button"
+                  class="btn btn-small"
+                  [title]="source.blacklisted
+                    ? 'Allow this source in the master playlist for new playback sessions'
+                    : 'Keep this source out of the master playlist for new playback sessions'"
+                  (click)="toggleBlacklist(source)"
+                >
+                  {{ source.blacklisted ? 'Un-blacklist' : 'Blacklist' }}
+                </button>
                 <button type="button" class="btn btn-small" (click)="startEdit(source)">Edit</button>
                 <app-confirm-button (confirmed)="delete(source)" />
               </span>

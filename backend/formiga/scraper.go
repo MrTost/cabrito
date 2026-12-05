@@ -53,8 +53,18 @@ func runSiteScraper(ctx context.Context, logger *log.Logger, deps TaskDeps) erro
 		}
 		logger.Printf("%s: found %d candidate channel pages across %d categories", site.Name, len(links), len(site.CategoryPaths))
 
-		updated, skipped := scrapeChannelLinks(ctx, client, deps, site, referer, links, logger)
+		updated, skipped, keepIds := scrapeChannelLinks(ctx, client, deps, site, referer, links, logger)
 		logger.Printf("%s: %d updated, %d skipped", site.Name, updated, skipped)
+
+		// Record what this run still offers upstream, for the source-cleanup
+		// task's "gone from upstream" deletion rule. Only recorded when the
+		// crawl completed — a site that errored out mid-run keeps its previous
+		// row rather than looking like everything vanished.
+		if keepIds != nil {
+			if err := deps.SourceKeeps.UpsertSourceKeep(site.ProviderId, keepIds); err != nil {
+				logger.Printf("%s: failed to record keep set: %v", site.Name, err)
+			}
+		}
 
 		totalUpdated += updated
 		totalSkipped += skipped
@@ -119,7 +129,7 @@ func discoverChannelLinks(ctx context.Context, client *http.Client, site *formig
 
 // scrapeChannelLinks visits each candidate channel page, extracts a working
 // .m3u8 URL if the page has one, and upserts it into live_stream_source.
-func scrapeChannelLinks(ctx context.Context, client *http.Client, deps TaskDeps, site *formigadb.ScrapeSite, referer string, links map[string]channelLink, logger *log.Logger) (updated, skipped int) {
+func scrapeChannelLinks(ctx context.Context, client *http.Client, deps TaskDeps, site *formigadb.ScrapeSite, referer string, links map[string]channelLink, logger *log.Logger) (updated, skipped int, keepIds []string) {
 	pageUrls := make([]string, 0, len(links))
 	for u := range links {
 		pageUrls = append(pageUrls, u)
@@ -127,11 +137,12 @@ func scrapeChannelLinks(ctx context.Context, client *http.Client, deps TaskDeps,
 	sort.Strings(pageUrls)
 
 	var noEmbed, fetchFailed, verifyFailed, saveFailed int
+	keepIds = make([]string, 0, len(pageUrls))
 	progress := newProgressTicker()
 
 	for i, pageUrl := range pageUrls {
 		if ctx.Err() != nil {
-			return updated, skipped
+			return updated, skipped, nil
 		}
 
 		link := links[pageUrl]
@@ -178,12 +189,13 @@ func scrapeChannelLinks(ctx context.Context, client *http.Client, deps TaskDeps,
 
 		logger.Printf("%s: updated (%s)", link.name, streamUrl)
 		updated++
+		keepIds = append(keepIds, hashSourceId(site.ProviderId, pageUrl))
 	}
 
 	logger.Printf("skip reasons: %d no .m3u8 found, %d failed to verify, %d fetch errors, %d save errors",
 		noEmbed, verifyFailed, fetchFailed, saveFailed)
 
-	return updated, skipped
+	return updated, skipped, keepIds
 }
 
 // unescapeJSString undoes the JS/JSON string escapes seen in stream URLs:

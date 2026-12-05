@@ -162,19 +162,19 @@ no branches.
       ranges themselves — see below).
 - **Frontend is parked for now** (per the user, 2026-09-13) — it's known to need a
   lot of work and isn't the current focus, so the two items below are recorded but
-  not being worked on. Backend-only until revisited:
+  not being worked on. Backend-only until revisited. (Update 2026-12-05: the build
+  break below is fixed and the frontend builds clean again — the source/health UI
+  work shipped on it; the Angular version gap still stands.)
   - Angular is 4 majors behind (18 → 22, as of 2026-09). Bumping version ranges
     directly instead of via `ng update`'s migration schematics risks silent
     breakage across that many majors, and there's no automated frontend test
     coverage to catch regressions — only manual QA in the browser. When picked
     back up: `ng update` one major at a time (18→19→20→21→22), rebuilding and
     manually smoke-testing after each hop.
-  - Pre-existing frontend build break, unrelated to any dependency version
-    (confirmed by diff — not caused by the dependency bump): `src/app/app.routes.ts`
-    imports `./pages/admin/channel/channel.component`, which doesn't exist
-    anywhere in `src/app/pages` (only a `live` page exists). `npm run build` fails
-    on this regardless of dependency versions. Needs a decision when revisited:
-    recreate the missing admin/channel page, or remove the dead route.
+  - ~~Pre-existing frontend build break~~ **fixed** (confirmed 2026-12-05:
+    `npm run build` succeeds; the `app.routes.ts` import of the missing
+    `pages/admin/channel/channel.component` no longer exists — the admin
+    pages were rebuilt under `src/app/admin/`).
 
 ## QA deployment (Debian 13, cabrito.ca.devknows.com)
 
@@ -273,12 +273,69 @@ Backend-only deploy (frontend still parked) via git-push-to-deploy:
       `LiveStreamApi` runs a background goroutine (30s tick) that re-probes only
       sources currently flagged down (not the whole catalog) and clears them on
       recovery — this is what lets a source come back on its own without
-      needing a viewer to stumble into it.
+      needing a viewer to stumble into it. Re-probing uses per-source
+      exponential backoff (2026-12-05): first failed probe → retry in 1m,
+      doubling per consecutive failure, capped at 15m; the schedule resets
+      when the source recovers (probe or viewer playback) and stale entries
+      are pruned each tick. It never gives up — an IPTV source can come back
+      at any time — it just stops hammering long-dead ones every 30s.
+      Unit tested (`probeBackoffDelay`/`probeDue`/`pruneProbeState`).
+- [x] Auto-blacklist / delete of long-dead sources (2026-12-05): sources
+      down 7+ days straight are acted on by a new daily formiga task
+      (`source-cleanup`, `0 4 * * *`), using two new pieces:
+      - **Persisted outage clock**: `live_stream_source.down_since`
+        (migration `20261205030000_source_health_clock.sql`). The proxy
+        writes it when a failure streak crosses the grace period and clears
+        it on any successful fetch (master/secondary/segment/probe), so the
+        7-day rule survives proxy restarts (the tracker itself is
+        in-memory). Also `blacklist_reason` (`manual` / `auto-unhealthy`).
+      - **Crawler keep sets**: `formiga_source_keep` (migration
+        `20261205040000_formiga_source_keep.sql`) — each ingest task
+        (site-scraper, brightcove, iptv-org-streams, ppv) upserts the source
+        ids it still offers upstream at the end of every successful run; a
+        failed run leaves the previous row, so a transient failure never
+        looks like "everything is gone".
+      - **The rule**: down 7+ days AND absent from every provider's keep set
+        → DELETE (the crawler is the authority it's retired; manual
+        adds/imports have no keep set and are never deleted). Down 7+ days
+        but still offered somewhere → auto-blacklist with reason
+        `auto-unhealthy` (row + channel link kept for recovery). Un-blacklisting
+        from the UI clears reason + `down_since`, giving a fresh 7-day window.
+      Validated end-to-end against the local DB: 8-day-down source in a keep
+      set → auto-blacklisted (`auto-unhealthy`); removed from the keep set →
+      deleted on the next run; 1-day-down source untouched; manual
+      un-blacklist clears reason and clock; failure → `failing` in the health
+      API, success clears the tracker (down_since persists only past the
+      grace period, by design).
       Unit tested (`backend/health/health_test.go`) using a shrinkable
       `GracePeriod` var instead of sleeping for real minutes.
 - [x] `master.go`: checks `IsDown` before attempting a source's fetch at all and
       skips it — keeps a known-dead source out of the master playlist for new
       sessions without wasting a request on it every time.
+- [x] Source health visibility + blacklist (2026-12-05): the health tracker's
+      state is now exposed and manually controllable from the admin UI.
+      - `GET /api/live/stream/health` returns the tracker state of every
+        source with a recorded failure streak (`failing` = streak in
+        progress, `down` = past the grace period and kept out of new
+        playback sessions; sources absent from the map are ok). The admin
+        sources page polls it every 30s and shows a Health column
+        (ok/failing/down badges) next to the existing scan-status column.
+      - Blacklist: new persisted `live_stream_source.blacklisted` column
+        (migration `20261205020000_source_blacklisted.sql`). A blacklisted
+        source is skipped in `master.go` for new sessions regardless of
+        health state, and the skip survives restarts (unlike the in-memory
+        tracker). `PUT /api/live/stream/source/{sourceId}/blacklist` with
+        `{"blacklisted": bool}` toggles it; the sources page has a
+        Blacklist/Un-blacklist button per row and a "Blacklisted only"
+        filter. An explicitly requested `?sourceId=` still bypasses both
+        the blacklist and the health skip, consistent with the existing
+        admin-preview semantics. Blacklist state is read-only through the
+        generic source CRUD (only the toggle owns it), and re-imports
+        don't touch it.
+      - Validated end-to-end against the local DB: migration auto-applied
+        on boot; toggle → `blacklisted` filter → master playlist skip
+        (log: "Skipping blacklisted source"); forced segment failure →
+        `failing` in the health endpoint → success cleared it.
 - [x] Redundant-stream bandwidth normalization: sources whose upstream isn't
       itself a master playlist (the common case for a single-rendition feed)
       previously got synthesized into a `PlaylistItem` with `BANDWIDTH=0` — an

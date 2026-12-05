@@ -115,6 +115,13 @@ func ingestBrightcoveSite(ctx context.Context, client *http.Client, deps TaskDep
 		return fmt.Errorf("failed to save: %w", err)
 	}
 
+	// Record the keep set for the source-cleanup task. One brightcove site is
+	// one source, so the set is just this page's source id — recorded only on
+	// success, so a failed fetch/verify leaves the previous row in place.
+	if err := deps.SourceKeeps.UpsertSourceKeep(site.ProviderId, []string{hashSourceId(site.ProviderId, pageUrl)}); err != nil {
+		logger.Printf("%s: failed to record keep set: %v", site.Name, err)
+	}
+
 	logger.Printf("%s: updated (%s)", name, streamUrl)
 	return nil
 }

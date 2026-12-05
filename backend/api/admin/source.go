@@ -22,6 +22,7 @@ func (api *AdminApi) ListSources(w http.ResponseWriter, r *http.Request) {
 	search := query.Get("search")
 	channelId := query.Get("channelId")
 	unassigned := query.Get("unassigned") == "true"
+	blacklistedOnly := query.Get("blacklisted") == "true"
 
 	page, err := positiveIntParam(query, "page", 1)
 	if err != nil {
@@ -38,7 +39,7 @@ func (api *AdminApi) ListSources(w http.ResponseWriter, r *http.Request) {
 		pageSize = maxPageSize
 	}
 
-	sources, total, err := api.db.LiveStreamSource.List(search, channelId, unassigned, pageSize, (page-1)*pageSize)
+	sources, total, err := api.db.LiveStreamSource.List(search, channelId, unassigned, blacklistedOnly, pageSize, (page-1)*pageSize)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -159,6 +160,39 @@ func (api *AdminApi) UpdateSource(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(source)
+}
+
+// SetSourceBlacklisted handles PUT /api/admin/sources/{sourceId}/blacklist
+// with {"blacklisted": true|false}. Blacklisting keeps a source out of every
+// channel's master playlist for new playback sessions; it persists across
+// restarts and is only lifted by an explicit un-blacklist here.
+func (api *AdminApi) SetSourceBlacklisted(w http.ResponseWriter, r *http.Request) {
+	sourceId := r.PathValue("sourceId")
+
+	var body struct {
+		Blacklisted bool `json:"blacklisted"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	// A manual toggle always records "manual" as the reason, and un-blacklisting
+	// clears the persisted outage clock so the source gets a fresh 7-day window
+	// instead of being re-blacklisted by the next cleanup run.
+	updated, err := api.db.LiveStreamSource.SetBlacklisted(sourceId, body.Blacklisted, "manual")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !updated {
+		http.Error(w, "source not found", http.StatusNotFound)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(map[string]any{"sourceId": sourceId, "blacklisted": body.Blacklisted})
 }
 
 // DeleteSource handles DELETE /api/admin/sources/{sourceId}

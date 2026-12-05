@@ -71,6 +71,7 @@ func (api *LiveStreamApi) Secondary(w http.ResponseWriter, r *http.Request) {
 	}
 
 	api.health.RecordSuccess(sourceId)
+	api.clearDownSince(sourceId)
 
 	log.Printf("Parsed playlist %v\n", playlist)
 

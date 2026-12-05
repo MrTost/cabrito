@@ -33,6 +33,7 @@ type Task struct {
 // TaskDeps bundles the persistence layers a Task's Run closure may need.
 type TaskDeps struct {
 	ScrapeSites           *formigadb.Persist
+	SourceKeeps           *formigadb.Persist
 	LiveSources           *live_stream_source.Persist
 	LiveChannels          *live_stream_channel.Persist
 	LiveCategories        *live_stream_category.Persist
@@ -86,6 +87,15 @@ func buildRegistry(deps TaskDeps) []Task {
 			DefaultCronExpr: "0 3 * * *",
 			Run: func(ctx context.Context, log *log.Logger) error {
 				return runIptvOrgStreamsIngest(ctx, log, deps)
+			},
+		},
+		{
+			Id:              sourceCleanupTaskId,
+			Name:            "Source Cleanup",
+			Description:     "Acts on sources down 7+ days (per the proxy's persisted down_since clock): deletes them when no crawler's latest keep set offers them anymore, auto-blacklists them (reason 'auto-unhealthy') when one still does. Manual adds/imports are never deleted.",
+			DefaultCronExpr: "0 4 * * *",
+			Run: func(ctx context.Context, log *log.Logger) error {
+				return runSourceCleanup(ctx, log, deps)
 			},
 		},
 	}

@@ -100,12 +100,17 @@ func hostWebapp(mux *http.ServeMux) {
 
 	// Redirect requests to /app for anything other than /api or /app or /static
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/api/") &&
-			!strings.HasPrefix(r.URL.Path, "/app/") &&
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			// An /api/ path that matched no registered route. A silent 200
+			// here once masked a route mismatch (the client saw success while
+			// nothing happened); a real 404 surfaces typos immediately.
+			http.NotFound(w, r)
+			return
+		}
+		if !strings.HasPrefix(r.URL.Path, "/app/") &&
 			!strings.HasPrefix(r.URL.Path, "/data/") &&
 			!strings.HasPrefix(r.URL.Path, "/static/") {
 			http.Redirect(w, r, "/app/", http.StatusFound)
-			return
 		}
 	})
 }

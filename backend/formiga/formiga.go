@@ -32,6 +32,7 @@ func Run() {
 	db := formigadb.Create(pool)
 	manager := NewManager(db, TaskDeps{
 		ScrapeSites:           db,
+		SourceKeeps:           db,
 		LiveSources:           catalog.LiveStreamSource,
 		LiveChannels:          catalog.LiveStreamChannel,
 		LiveCategories:        catalog.LiveStreamCategory,
