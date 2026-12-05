@@ -378,3 +378,21 @@ func (db *Persist) Delete(channelId string) (bool, error) {
 
 	return tag.RowsAffected() > 0, nil
 }
+
+//go:embed sql/deleteSourcelessByPrefix.sql
+var sqlDeleteSourcelessByPrefix string
+
+// DeleteSourcelessByPrefix removes every channel whose id starts with
+// "<prefix>.%" and that has no sources, plus its category/language links.
+// Returns how many channels were deleted. Used by the ppv cleanup so an ended
+// event's channel doesn't linger as a source-less row in the admin UI.
+func (db *Persist) DeleteSourcelessByPrefix(prefix string) (int64, error) {
+	ctx := context.Background()
+
+	tag, err := db.pool.Exec(ctx, sqlDeleteSourcelessByPrefix, prefix)
+	if err != nil {
+		return 0, err
+	}
+
+	return tag.RowsAffected(), nil
+}

@@ -1,6 +1,6 @@
 select distinct ch.channel_id     as "channelId",
                 case
-                    when ch.custom_name is not null and ch.custom_name != '' then ch.channel_name
+                    when ch.custom_name is not null and ch.custom_name != '' then ch.custom_name
                     when ch.channel_name_alt is not null and ch.channel_name_alt != '' then ch.channel_name_alt
                     else ch.channel_name
                     end           as "channelName",
@@ -15,8 +15,18 @@ where (ch.closed is null or ch.closed = '')
   and exists(select 1 from cabrito.live_stream_source so where so.channel_id = ch.channel_id)
   and ($1 = '' or exists(
       select 1
-      from cabrito.live_stream_channel_device cd
-      where cd.channel_id = ch.channel_id
-        and cd.device_id = $1
+      from cabrito.live_stream_device d
+      where d.device_id = $1
+        and (
+            -- explicitly assigned to the device…
+            exists(select 1
+                   from cabrito.live_stream_channel_device cd
+                   where cd.channel_id = ch.channel_id
+                     and cd.device_id = $1)
+                -- …or in one of the device's auto-include categories
+                or exists(select 1
+                          from unnest(d.auto_include_categories) as ac
+                          where ac = cc.category_id)
+        )
   ))
 order by ch.channel_id

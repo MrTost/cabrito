@@ -180,13 +180,19 @@ func ingestPpvSite(ctx context.Context, client *http.Client, deps TaskDeps, site
 	}
 	logger.Printf("%s: %d live items across %d categories", site.Name, totalEvents, len(byCategory))
 
-	// Create (idempotently) the "PPV | <Category>" group for each category that
-	// has a live event, and remember the id for linking. The id derives from the
-	// raw category name (not the rotating embed host), so a category maps to one
-	// id across runs.
+	// Create (idempotently) the "PPV | Events / <Type>" subcategory for each
+	// category that has a live timed event, and remember the id for linking. The
+	// id derives from the raw category name (not the rotating embed host), so a
+	// category maps to one id across runs. A group whose live items are all
+	// 24/7 channels gets no event subcategory: 24/7 channels aren't events —
+	// they attach to "PPV | 24/7" or an existing channel (see
+	// processPpv247Event).
 	categoryIds := map[string]string{}
 	for i := range byCategory {
 		raw := byCategory[i].Category
+		if !groupHasTimedEvent(byCategory[i]) {
+			continue
+		}
 		catId := ppvCategoryId(raw)
 		categoryIds[raw] = catId
 		if err := deps.LiveCategories.Save(&types.IptvOrgCategory{Id: catId, Name: ppvCategoryName(raw)}); err != nil {
@@ -622,6 +628,18 @@ func collectLiveEventsByCategory(resp ppvAPIResponse, now int64) []liveEventGrou
 	return groups
 }
 
+// groupHasTimedEvent reports whether a category group has at least one live
+// event that isn't a 24/7 channel. Groups without one get no "PPV | Events /
+// <Type>" subcategory — 24/7 channels live under "PPV | 24/7" instead.
+func groupHasTimedEvent(group liveEventGroup) bool {
+	for j := range group.Events {
+		if !group.Events[j].isAlwaysLive() {
+			return true
+		}
+	}
+	return false
+}
+
 // collectPpvKeepSourceIds is the set of ppv source ids that should survive a
 // stale-cleanup pass: every live event's main source plus each substream, keyed
 // the same way savePpvSourceRecord writes them. A source id absent from this set
@@ -667,19 +685,32 @@ func cleanupStalePpvSources(deps TaskDeps, providerId string, keepSourceIds []st
 	if removed > 0 {
 		logger.Printf("ppv cleanup: removed %d stale source(s) for ended events", removed)
 	}
+
+	// An ended event's channel is now source-less: drop it (and its
+	// category/language links) so the admin UI doesn't accumulate rows for
+	// events that are no longer live.
+	channelsRemoved, err := deps.LiveChannels.DeleteSourcelessByPrefix(providerId)
+	if err != nil {
+		logger.Printf("ppv cleanup: %v", err)
+		return
+	}
+	if channelsRemoved > 0 {
+		logger.Printf("ppv cleanup: removed %d source-less channel(s) for ended events", channelsRemoved)
+	}
 }
 
-// ppvCategoryName is the display name for a ppv event category, namespaced with a
-// "PPV | " prefix so it never collides with the catalog's own categories.
+// ppvCategoryName is the display name for a ppv event category. Event types are
+// subcategories of the "PPV | Events" group ("PPV | Events / <Type>"), so they
+// never collide with the catalog's own categories and read as a hierarchy.
 func ppvCategoryName(category string) string {
-	return "PPV | " + category
+	return "PPV | Events / " + category
 }
 
 // ppvCategoryId is the stable id for a ppv event category. It derives from the
 // raw category name (never the rotating embed host), so a category maps to one id
-// across runs and to one "PPV | <Category>" group.
+// across runs and to one "PPV | Events / <Type>" group.
 func ppvCategoryId(category string) string {
-	return "ppv-" + ppvSlug(category)
+	return "ppv-events-" + ppvSlug(category)
 }
 
 // ppvSlug lowercases and collapses any run of non-alphanumerics to a single

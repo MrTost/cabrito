@@ -17,8 +17,11 @@ export class DeviceService {
     return this.http.post<LiveStreamDevice>(this.baseUrl, device);
   }
 
-  update(deviceId: string, deviceName: string): Observable<LiveStreamDevice> {
-    return this.http.put<LiveStreamDevice>(`${this.baseUrl}/${deviceId}`, { deviceName });
+  update(deviceId: string, deviceName: string, autoIncludeCategories: string[]): Observable<LiveStreamDevice> {
+    return this.http.put<LiveStreamDevice>(`${this.baseUrl}/${deviceId}`, {
+      deviceName,
+      autoIncludeCategories,
+    });
   }
 
   delete(deviceId: string): Observable<void> {

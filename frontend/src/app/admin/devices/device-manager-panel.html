@@ -22,23 +22,53 @@
       @for (device of devices(); track device.deviceId) {
         <li class="row" [class.selected]="device.deviceId === selectedId()" (click)="select(device)">
           @if (editingDeviceId() === device.deviceId) {
-            <input
-              class="rename-input"
-              [value]="deviceNameDraft()"
-              (click)="$event.stopPropagation()"
-              (input)="deviceNameDraft.set($any($event.target).value)"
-            />
-            <span class="row-actions">
-              <button type="button" class="btn btn-small btn-primary" (click)="save(device, $event)">Save</button>
-              <button type="button" class="btn btn-small" (click)="cancelEdit($event)">Cancel</button>
-            </span>
+            <div class="edit-block">
+              <div class="edit-line">
+                <input
+                  class="rename-input"
+                  [value]="deviceNameDraft()"
+                  aria-label="Device name"
+                  (click)="$event.stopPropagation()"
+                  (input)="deviceNameDraft.set($any($event.target).value)"
+                />
+                <span class="row-actions">
+                  <button type="button" class="btn btn-small btn-primary" (click)="save(device, $event)">Save</button>
+                  <button type="button" class="btn btn-small" (click)="cancelEdit($event)">Cancel</button>
+                </span>
+              </div>
+              <fieldset class="cat-picker" (click)="$event.stopPropagation()">
+                <legend>
+                  Auto-include categories
+                  <span class="muted">({{ autoIncludeDraft().size }} selected)</span>
+                </legend>
+                @for (category of categories(); track category.categoryId) {
+                  <label class="cat-option">
+                    <input
+                      type="checkbox"
+                      [checked]="autoIncludeDraft().has(category.categoryId)"
+                      (change)="toggleAutoInclude(category.categoryId)"
+                    />
+                    {{ category.categoryName }}
+                  </label>
+                } @empty {
+                  <span class="muted">No categories yet.</span>
+                }
+              </fieldset>
+            </div>
           } @else {
             <span class="main">
               <span class="name">{{ device.deviceName }}</span>
-              <span class="meta mono">{{ device.deviceId }}</span>
+              <span class="meta mono">
+                {{ device.deviceId }}
+                @if (device.autoIncludeCategories?.length) {
+                  · auto-includes {{ device.autoIncludeCategories.length }} categor{{
+                    device.autoIncludeCategories.length === 1 ? 'y' : 'ies'
+                  }}
+                }
+              </span>
             </span>
             <span class="row-actions">
-              <button type="button" class="btn btn-small" (click)="startEdit(device, $event)">Rename</button>
+              <button type="button" class="btn btn-small" (click)="startEdit(device, $event)">Edit</button>
               <app-confirm-button (confirmed)="delete(device)" />
             </span>
           }

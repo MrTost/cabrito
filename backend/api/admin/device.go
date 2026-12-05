@@ -77,7 +77,7 @@ func (api *AdminApi) UpdateDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated, err := api.db.LiveStreamDevice.Update(deviceId, device.DeviceName)
+	updated, err := api.db.LiveStreamDevice.Update(deviceId, device.DeviceName, device.AutoIncludeCategories)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

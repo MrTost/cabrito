@@ -35,7 +35,7 @@ func (db *Persist) List() ([]types.LiveStreamDevice, error) {
 	var devices []types.LiveStreamDevice
 	for rows.Next() {
 		var device types.LiveStreamDevice
-		if err := rows.Scan(&device.DeviceId, &device.DeviceName); err != nil {
+		if err := rows.Scan(&device.DeviceId, &device.DeviceName, &device.AutoIncludeCategories); err != nil {
 			return nil, err
 		}
 		devices = append(devices, device)
@@ -50,7 +50,7 @@ var sqlCreate string
 func (db *Persist) Create(device *types.LiveStreamDevice) error {
 	ctx := context.Background()
 
-	_, err := db.pool.Exec(ctx, sqlCreate, device.DeviceId, device.DeviceName)
+	_, err := db.pool.Exec(ctx, sqlCreate, device.DeviceId, device.DeviceName, nonNilCategories(device.AutoIncludeCategories))
 
 	return err
 }
@@ -58,15 +58,25 @@ func (db *Persist) Create(device *types.LiveStreamDevice) error {
 //go:embed sql/update.sql
 var sqlUpdate string
 
-func (db *Persist) Update(deviceId, deviceName string) (bool, error) {
+func (db *Persist) Update(deviceId, deviceName string, autoIncludeCategories []string) (bool, error) {
 	ctx := context.Background()
 
-	tag, err := db.pool.Exec(ctx, sqlUpdate, deviceId, deviceName)
+	tag, err := db.pool.Exec(ctx, sqlUpdate, deviceId, deviceName, nonNilCategories(autoIncludeCategories))
 	if err != nil {
 		return false, err
 	}
 
 	return tag.RowsAffected() > 0, nil
+}
+
+// nonNilCategories keeps a nil category list from reaching pgx as NULL: the
+// column is not null default '{}', and an empty array is the honest value for
+// "no auto-include".
+func nonNilCategories(categories []string) []string {
+	if categories == nil {
+		return []string{}
+	}
+	return categories
 }
 
 //go:embed sql/delete.sql

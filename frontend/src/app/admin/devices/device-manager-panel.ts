@@ -1,6 +1,8 @@
 import { Component, inject, input, output, signal } from '@angular/core';
 
+import { CategoryOption } from '../models/live-stream-channel';
 import { LiveStreamDevice } from '../models/live-stream-device';
+import { ChannelService } from '../services/channel.service';
 import { DeviceService } from '../services/device.service';
 import { ConfirmButton } from '../shared/confirm-button';
 import { errorMessage } from '../shared/error-message';
@@ -16,16 +18,26 @@ import { errorMessage } from '../shared/error-message';
 })
 export class DeviceManagerPanel {
   private readonly deviceService = inject(DeviceService);
+  private readonly channelService = inject(ChannelService);
 
   devices = input<LiveStreamDevice[]>([]);
   selectedId = input<string | null>(null);
   selected = output<LiveStreamDevice | null>();
   changed = output<void>();
 
+  categories = signal<CategoryOption[]>([]);
+
   editingDeviceId = signal<string | null>(null);
   deviceNameDraft = signal('');
+  /** Category ids the device being edited auto-includes; saved together with
+   * the name. */
+  autoIncludeDraft = signal<Set<string>>(new Set());
   newDeviceName = signal('');
   error = signal('');
+
+  constructor() {
+    this.channelService.listCategories().subscribe({ next: (categories) => this.categories.set(categories) });
+  }
 
   select(device: LiveStreamDevice): void {
     this.selected.emit(device);
@@ -35,12 +47,25 @@ export class DeviceManagerPanel {
     event.stopPropagation();
     this.editingDeviceId.set(device.deviceId);
     this.deviceNameDraft.set(device.deviceName);
+    this.autoIncludeDraft.set(new Set(device.autoIncludeCategories ?? []));
     this.error.set('');
   }
 
   cancelEdit(event: Event): void {
     event.stopPropagation();
     this.editingDeviceId.set(null);
+  }
+
+  toggleAutoInclude(categoryId: string): void {
+    this.autoIncludeDraft.update((current) => {
+      const next = new Set(current);
+      if (next.has(categoryId)) {
+        next.delete(categoryId);
+      } else {
+        next.add(categoryId);
+      }
+      return next;
+    });
   }
 
   save(device: LiveStreamDevice, event: Event): void {
@@ -50,7 +75,7 @@ export class DeviceManagerPanel {
       return;
     }
 
-    this.deviceService.update(device.deviceId, deviceName).subscribe({
+    this.deviceService.update(device.deviceId, deviceName, [...this.autoIncludeDraft()]).subscribe({
       next: () => {
         this.editingDeviceId.set(null);
         this.changed.emit();
