@@ -6,6 +6,8 @@ select distinct ch.channel_id     as "channelId",
                     end           as "channelName",
                 ch.country_id     as "countryId",
                 ch.logo_url       as "logoUrl",
+                ch.event_start    as "eventStart",
+                ch.event_end      as "eventEnd",
                 cat.category_name as "categoryName"
 from cabrito.live_stream_channel ch
          left join cabrito.live_stream_channel_category cc on cc.channel_id = ch.channel_id

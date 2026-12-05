@@ -88,8 +88,9 @@ func (db *Persist) SearchForPlaylist(deviceId string) ([]types.PlaylistChannel, 
 	for rows.Next() {
 		var channelId, channelName string
 		var countryId, logoUrl, categoryName *string
+		var eventStart, eventEnd *int64
 
-		if err := rows.Scan(&channelId, &channelName, &countryId, &logoUrl, &categoryName); err != nil {
+		if err := rows.Scan(&channelId, &channelName, &countryId, &logoUrl, &eventStart, &eventEnd, &categoryName); err != nil {
 			return nil, err
 		}
 
@@ -105,6 +106,8 @@ func (db *Persist) SearchForPlaylist(deviceId string) ([]types.PlaylistChannel, 
 			if logoUrl != nil {
 				channel.LogoUrl = *logoUrl
 			}
+			channel.EventStart = eventStart
+			channel.EventEnd = eventEnd
 			channelsById[channelId] = channel
 			order = append(order, channelId)
 		}
@@ -188,6 +191,19 @@ func (db *Persist) UpsertMinimal(channelId, channelName, logoUrl, countryId, cit
 
 	_, err := db.pool.Exec(ctx, sqlUpsertMinimal, channelId, channelName, logoUrlParam, countryIdParam, cityParam)
 
+	return err
+}
+
+//go:embed sql/setEventWindow.sql
+var sqlSetEventWindow string
+
+// SetEventWindow stores a timed live event's air window (unix seconds) on its
+// channel row, so the XMLTV guide can emit <programme> entries for it. Only the
+// ppv ingest calls this; other channels keep NULL/NULL.
+func (db *Persist) SetEventWindow(channelId string, startsAt, endsAt int64) error {
+	ctx := context.Background()
+
+	_, err := db.pool.Exec(ctx, sqlSetEventWindow, channelId, startsAt, endsAt)
 	return err
 }
 

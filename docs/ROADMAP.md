@@ -44,6 +44,21 @@ no branches.
 
 ## Maintenance
 
+- [x] PPV live-event start/end → XMLTV `<programme>` (2026-12-05): the ppv
+      API's `starts_at`/`ends_at` were only used as the live filter; they're now
+      persisted per event too. New nullable `event_start`/`event_end` bigint
+      columns on `live_stream_channel` (migration
+      `20261205010000_ppv_event_window.sql`) + `SetEventWindow`, called from
+      `savePpvSourceRecord` only when the parent event's window is fully known
+      (the parent is authoritative — substreams share its channel row; 24/7
+      channels have no window and stay NULL). `/api/live/xmltv.xml` now emits a
+      `<programme>` (title = event name, start/stop in XMLTV's UTC form) for
+      channels carrying a window, so UHF can show when a live event starts and
+      ends. Ended events are still pruned by the existing stale cleanup, so the
+      guide only ever describes currently-live events. Validated end-to-end
+      against the dev DB and the real ppv.st API: the Wake Forest vs Miami
+      window (17:00–21:00 UTC) stored and emitted as a programme; 24/7 channels
+      correctly get none. Still needs the usual manual pass in UHF on Apple TV.
 - [ ] New formiga task `ppv` (2026-11-15, **phased; Phase 1 catalog built +
       resolve/verify validated end-to-end**): the ppv.st "Live Now" ingest, reshaped per
       `tmp/ppv/DESIGN.md`. `GET api.ppv.st/api/streams` (category → events tree, backup host
@@ -75,9 +90,10 @@ no branches.
       `ProviderId=="ppv"` and caches the result (fixes the time-boxed token going stale
       mid-session, which the proxy's per-request re-fetch exposes).
       - **Deferred within Phase 1:** per-device "pick PPV category" batch-assign (the
-      channel↔device join + admin endpoint already exist per-channel), start/end display (EPG
-      is a static JSON blob, not a program schedule), "PPV at top of UHF" (no category order
-      column; UHF-app-dependent).
+      channel↔device join + admin endpoint already exist per-channel), "PPV at top of UHF"
+      (no category order column; UHF-app-dependent). Start/end display shipped 2026-12-05
+      (see Maintenance above) — the event window rides the channel row into the XMLTV
+      `<programme>` output.
       `cabrito-server ppv-probe` subcommand in `main.go`; task registered in `buildRegistry`.
 - [x] Channel metadata for the `brightcove` task (2026-11-15): the channel name
       is now the site row's `name` (the Brightcove video title — which carries

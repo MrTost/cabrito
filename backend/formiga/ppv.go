@@ -116,6 +116,16 @@ func (e ppvEvent) isLive(now int64) bool {
 	return false
 }
 
+// ppvEventWindow normalizes an event's air window: it returns (0, 0) unless
+// both ends are set, so a missing or half-known window never overwrites a good
+// one with zeros.
+func ppvEventWindow(ev ppvEvent) (startsAt, endsAt int64) {
+	if ev.StartsAt > 0 && ev.EndsAt > 0 {
+		return ev.StartsAt, ev.EndsAt
+	}
+	return 0, 0
+}
+
 // runPpvIngest is the task entry. It fetches the live-now list from each
 // enabled kind=ppv scrape_site and ingests the currently-live events. limit<=0
 // means "all events"; a positive limit caps how many events are resolved (a
@@ -274,8 +284,13 @@ loop:
 // "PPV | <Category>" group. It returns whether the main source was saved (used
 // to decide the event counts and the stale-keep list).
 func processPpvEvent(ctx context.Context, client *http.Client, deps TaskDeps, site *formigadb.ScrapeSite, ev ppvEvent, channelSlug, cid, categoryId string, logger *log.Logger) bool {
+	// The parent event's air window is authoritative for the whole channel
+	// (substreams share its channel row); a substream's own starts_at/ends_at,
+	// when present, describe the same event.
+	startsAt, endsAt := ppvEventWindow(ev)
+
 	// The parent's own source first.
-	saved := savePpvSource(ctx, client, deps, site, ev, channelSlug, cid, categoryId, logger)
+	saved := savePpvSource(ctx, client, deps, site, ev, channelSlug, cid, categoryId, startsAt, endsAt, logger)
 
 	// Substreams are alternate qualities/feeds of the same event; each becomes
 	// its own source under the same channel (that's what gives the proxy its
@@ -288,7 +303,7 @@ func processPpvEvent(ctx context.Context, client *http.Client, deps TaskDeps, si
 		if sub.URIName == "" {
 			continue
 		}
-		savePpvSource(ctx, client, deps, site, sub, channelSlug, cid, categoryId, logger)
+		savePpvSource(ctx, client, deps, site, sub, channelSlug, cid, categoryId, startsAt, endsAt, logger)
 	}
 
 	return saved
@@ -333,17 +348,18 @@ func resolvePpvFetch(ctx context.Context, client *http.Client, ev ppvEvent, cid 
 }
 
 // savePpvSource resolves one timed event's m3u8 and upserts it under channelSlug,
-// then links the channel into categoryId. On any failure it logs and returns
-// false (the event is skipped, not errored — one dead or unresolvable item
-// shouldn't abort the run).
-func savePpvSource(ctx context.Context, client *http.Client, deps TaskDeps, site *formigadb.ScrapeSite, ev ppvEvent, channelSlug, cid, categoryId string, logger *log.Logger) bool {
+// then links the channel into categoryId. startsAt/endsAt are the parent event's
+// air window (unix seconds; 0 when unknown) stored on the channel for the XMLTV
+// guide. On any failure it logs and returns false (the event is skipped, not
+// errored — one dead or unresolvable item shouldn't abort the run).
+func savePpvSource(ctx context.Context, client *http.Client, deps TaskDeps, site *formigadb.ScrapeSite, ev ppvEvent, channelSlug, cid, categoryId string, startsAt, endsAt int64, logger *log.Logger) bool {
 	fetch, check, ok := resolvePpvFetch(ctx, client, ev, cid, logger)
 	if !ok {
 		return false
 	}
 
 	pageUrl := ppvCanonicalPage(ev.URIName)
-	if err := savePpvSourceRecord(deps, site, ev, channelSlug, pageUrl, fetch.M3U8, fetch.Headers, check, categoryId); err != nil {
+	if err := savePpvSourceRecord(deps, site, ev, channelSlug, pageUrl, fetch.M3U8, fetch.Headers, check, categoryId, startsAt, endsAt); err != nil {
 		logger.Printf("%s [%s]: save failed: %v", ev.Name, ev.URIName, err)
 		return false
 	}
@@ -489,12 +505,20 @@ func loadPpv247Overrides(logger *log.Logger) map[string]string {
 // savePpvSourceRecord builds and upserts the LiveStreamSource and links its
 // channel into the "PPV | <Category>" group (categoryId). It's a ppv variant of
 // saveSource (scraper.go) because the ppv m3u8 needs an Origin header the shared
-// helper doesn't set, and because it does the category link.
-func savePpvSourceRecord(deps TaskDeps, site *formigadb.ScrapeSite, ev ppvEvent, channelSlug, pageUrl, m3u8 string, headers http.Header, check StreamCheck, categoryId string) error {
+// helper doesn't set, and because it does the category link. startsAt/endsAt are
+// the event's air window (unix seconds; 0,0 when unknown) — stored on the channel
+// so the XMLTV guide can emit a <programme> with real start/stop times.
+func savePpvSourceRecord(deps TaskDeps, site *formigadb.ScrapeSite, ev ppvEvent, channelSlug, pageUrl, m3u8 string, headers http.Header, check StreamCheck, categoryId string, startsAt, endsAt int64) error {
 	channelId := site.ProviderId + "." + channelSlug
 
 	if err := deps.LiveChannels.UpsertMinimal(channelId, ev.Name, ev.Poster, "", ""); err != nil {
 		return fmt.Errorf("upserting channel: %w", err)
+	}
+
+	if startsAt > 0 && endsAt > 0 {
+		if err := deps.LiveChannels.SetEventWindow(channelId, startsAt, endsAt); err != nil {
+			return fmt.Errorf("setting event window: %w", err)
+		}
 	}
 
 	source := types.LiveStreamSource{
