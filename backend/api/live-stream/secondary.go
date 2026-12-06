@@ -63,6 +63,17 @@ func (api *LiveStreamApi) Secondary(w http.ResponseWriter, r *http.Request) {
 
 	log.Printf("Secondary Response: %d", resp.StatusCode)
 
+	// A non-2xx is a failure of this source — recording it only on a parse
+	// error missed the common case of a 404/403 variant (the body then fails
+	// to parse, but the source should be flagged regardless of how the error
+	// surfaces). CBS's direct feeds 404 on every variant while their master
+	// still advertises them; without this the health tracker never saw them.
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		api.health.RecordFailure(sourceId)
+		http.Error(w, "Failed to fetch HLS file", http.StatusBadGateway)
+		return
+	}
+
 	playlist, err := m3u8.Read(resp.Body)
 	if err != nil {
 		api.health.RecordFailure(sourceId)
@@ -78,6 +89,14 @@ func (api *LiveStreamApi) Secondary(w http.ResponseWriter, r *http.Request) {
 	for _, item := range playlist.Items {
 		switch item := item.(type) {
 		case *m3u8.KeyItem:
+			// METHOD=NONE (and any key line without a URI — e.g. a
+			// keyformat-only line) carries no URI to proxy; dereferencing
+			// the nil URI panicked the whole handler. Pass such lines
+			// through untouched — the player handles them per spec.
+			if item.Encryptable == nil || item.Encryptable.URI == nil {
+				continue
+			}
+
 			// Modify the EXT-X-KEY URI
 			var keyUrl = strings.Clone(*item.Encryptable.URI)
 
@@ -99,6 +118,52 @@ func (api *LiveStreamApi) Secondary(w http.ResponseWriter, r *http.Request) {
 			authUri := fmt.Sprintf("/api/live/stream/%s/%s/auth?proxy=%s", channelId, sourceId, proxyEncoded)
 
 			item.Encryptable.URI = &authUri
+		case *m3u8.MapItem:
+			// EXT-X-MAP points at the fMP4 initialization segment (the
+			// "..._init.mp4" that precedes every CMAF segment). Without
+			// proxying it the player 404s on the init segment and playback
+			// fails with fragLoadError before any media segment is even
+			// fetched. Resolve it against the playlist's own URL the same way
+			// segments are, and route it through the segment proxy.
+			mapUrl, err := url.Parse(item.URI)
+			if err != nil {
+				http.Error(w, "Error parsing map uri", http.StatusInternalServerError)
+				return
+			}
+
+			mapProxy := types.LiveStreamProxy{
+				Url:     "",
+				Headers: liveStreamProxy.Headers,
+			}
+
+			if mapUrl.Host == "" {
+				playlistUrl, err := url.Parse(liveStreamProxy.Url)
+				if err != nil {
+					http.Error(w, "Error parsing source url", http.StatusInternalServerError)
+					return
+				}
+
+				if strings.HasPrefix(mapUrl.Path, "/") {
+					playlistUrl.Path = mapUrl.Path
+					playlistUrl.RawQuery = mapUrl.RawQuery
+				} else {
+					segments := strings.Split(playlistUrl.Path, "/")
+					segments[len(segments)-1] = mapUrl.Path
+					playlistUrl.Path = strings.Join(segments, "/")
+				}
+
+				mapProxy.Url = playlistUrl.String()
+			} else {
+				mapProxy.Url = mapUrl.String()
+			}
+
+			proxyEncoded, err := encodeLiveStreamProxy(&mapProxy)
+			if err != nil {
+				http.Error(w, "Error encoding map proxy", http.StatusInternalServerError)
+				return
+			}
+
+			item.URI = fmt.Sprintf("%s?proxy=%s", path.Base(mapUrl.Path), proxyEncoded)
 		case *m3u8.SegmentItem:
 			segmentUrl, err := url.Parse(item.Segment)
 			if err != nil {

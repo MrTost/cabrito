@@ -31,8 +31,15 @@ func (api *LiveStreamApi) Auth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Cache per key URL, not per source: Pluto (and others) rotate the
+	// encryption key when the content clip/window changes, so a source's key
+	// URL is not stable for the hour this cache lives. Keying by sourceId
+	// served the previous clip's key bytes for the new clip's segments —
+	// decryption fails and playback stalls a few seconds in.
+	cacheKey := sourceId + "|" + liveStreamProxy.Url
+
 	// Check cache
-	cachedValue, found := api.cache.Get(sourceId)
+	cachedValue, found := api.cache.Get(cacheKey)
 
 	if !found {
 		log.Printf("live stream auth: cache miss")
@@ -58,6 +65,14 @@ func (api *LiveStreamApi) Auth(w http.ResponseWriter, r *http.Request) {
 
 		log.Printf("Auth Response: %d", resp.StatusCode)
 
+		// Only cache (and only serve) a successful key fetch: caching an
+		// error body would hand the player garbage key bytes for the whole
+		// TTL, breaking decryption until the cache expires.
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			http.Error(w, "Failed to get auth token", http.StatusBadGateway)
+			return
+		}
+
 		// Read the response body
 		body, err := io.ReadAll(resp.Body)
 		if err != nil {
@@ -66,7 +81,7 @@ func (api *LiveStreamApi) Auth(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Cache the value
-		api.cache.Set(sourceId, body, 1*time.Hour)
+		api.cache.Set(cacheKey, body, 1*time.Hour)
 
 		cachedValue = body
 	} else {

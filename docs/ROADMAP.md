@@ -269,6 +269,102 @@ Backend-only deploy (frontend still parked) via git-push-to-deploy:
         playlist covering all three cases above, plus stale-removal on
         re-import, plus request-validation and unreachable-URL error paths).
 
+## Phase 2b — Playback stability fixes (2026-12-06)
+
+A round of real-world playback testing (Pluto/FAST channels, CMAF feeds,
+encrypted streams, dead-at-content satellite feeds) surfaced a cluster of
+proxy bugs, all fixed here:
+
+- [x] Fixed 414 (URI too long) + broken renditions on Pluto/jmp2 channels
+      (2026-12-06), three layered bugs found via the curated ingest:
+      1. `getStreamInfUrl` joined variant URIs with `url.JoinPath`, which
+         percent-encodes the `?` of Pluto's ~3KB `?jwt=...` query into a
+         literal `%3F` path segment — upstreams rejected the giant
+         single-segment path with 414. Now `url.ResolveReference` (RFC 3986
+         merging, query intact).
+      2. `splitStreamUrl` stored top-level stream URLs' base as
+         `https://host//` (path.Dir's `/` + the appended separator); relative
+         resolution preserved the empty segment (`https://host//audio/...`),
+         which jmp2.uk also answers 414. Collapsed at ingest, and defensively
+         again at resolution time (existing rows keep working).
+      3. Variant/rendition URIs are relative to the URL that SERVED the
+         master, not the one requested — jmp2.uk 302s to Pluto's stitcher,
+         and its `audio/audio/...` rendition URIs only resolve on the final
+         host (404 against jmp2). `Master` now resolves against
+         `resp.Request.URL` (post-redirect) when there was a redirect.
+      Verified end-to-end on Vevo 80s + CBS News Detroit: master → variant →
+      audio rendition → a real 391KB `.ts` segment, all 200, variants
+      resolving against `ipv4.pluto.tv`.
+      Also silenced the `broken pipe` / `superfluous WriteHeader` log spam
+      from `segment.go`: those are players cancelling/abandoning segment
+      fetches (seek, rendition switch, close) — normal during playback. The
+      handler no longer logs client-gone copy errors and no longer tries to
+      write an error response on a dead connection; genuine copy failures
+      still log.
+      `secondary.go` now records a health failure on any non-2xx variant
+      response, not only on a parse error (found via CBS: CBS's direct CBSN
+      feeds 404 on every variant while their master still advertises them —
+      the tracker never saw it because the 404 body happened to parse-fail
+      *and* the failure was recorded, but a 404 that parses cleanly, or any
+      non-2xx that isn't a parse error, went unrecorded). Verified: a 404
+      variant fetch now marks the source `failing` → `down` after the grace
+      period → skipped in the master, while the channel's healthy Pluto
+      source keeps serving.
+      Hardened `checkStream` against dead-at-content feeds (2026-12-06, found
+      via Discovery World): it only verified the master playlist answered 200
+      with an `#EXTM3U` prefix, so a feed serving valid-looking playlists over
+      188-byte TS null-packet segments (the Astra satellite host, 9 cabrito
+      channels) passed verification and played as a black screen forever.
+      `checkStream` now follows the playlist chain (master → media variant,
+      up to 3 hops) and fetches a bounded prefix of the first media segment,
+      rejecting it when the payload is a run of null packets. Inconclusive
+      results (variant URL rotated to a 404 between hops, non-TS body, fetch
+      error) stay permissive — only a definitively stub-sized TS response
+      fails. Unit tested with a controlled stub server (null-packet chain
+      rejected, real-payload chain passes) plus URL-resolution and
+      null-packet-detection cases.
+      Fixed a nil-pointer panic in `secondary.go` (found via BET Cinema):
+      Pluto's unencrypted variants carry `#EXT-X-KEY:METHOD=NONE` with no
+      URI, and the handler dereferenced `*item.Encryptable.URI`
+      unconditionally — crashing the variant request mid-playback. URI-less
+      key lines now pass through untouched.
+      Fixed the auth-key cache poisoning that stalled encrypted Pluto
+      channels (BET Cinema) a few seconds in: `auth.go` cached the
+      decryption key under the *source id* alone, but Pluto rotates the key
+      URL when the content clip/window changes — so after the first clip the
+      proxy served the previous clip's key bytes for the new clip's segments
+      and decryption failed. The cache is now keyed per key URL
+      (`sourceId|url`), and non-2xx key responses are no longer cached or
+      served (an error body used to be handed to the player as key bytes for
+      the whole TTL).
+      And fixed `fragLoadError (HTTP 404)` on CMAF/fMP4 streams (ABC News
+      Live): `secondary.go` proxied `EXT-X-KEY` and segments but dropped
+      `EXT-X-MAP` — the fMP4 initialization segment — so the player 404'd on
+      the init segment before any media. MapItems are now resolved against
+      the playlist's URL and proxied like segments. Verified: init segment
+      (754B) + media segment (4MB) both 200 on abc-news-live-10.
+
+## Later / not committed — curated US/CA ingestion + EPG
+
+Explored 2026-12-06 (curated iptv-org playlists for real "cable coverage":
+US/CA broadcast affiliates, Pluto FAST catalog, 24/7 news feeds) and prototyped,
+but held back pending a hand-picked channel list rather than the firehose. The
+prototype work is preserved in git stash / can be rebuilt:
+
+- `formiga_scrape_site.playlist_urls` — exact playlist URLs for the
+  iptv-org-streams task (curated single files that don't fit the
+  `{base_url}/{country}.m3u` shape), taking precedence over the country loop.
+- tvg-id channel matching — curated entries carry iptv-org's tvg-id
+  (`00sReplay.us@SD`); matching the tvg-id's country part lets a source link
+  to an existing catalog channel instead of forking a prefixed duplicate.
+- Auto-created namespaced channels for unmatched entries (vs. leaving them
+  unassigned and invisible to playlist.m3u8).
+- EPG groundwork: `live_stream_channel.tvg_id` column + set-once `SetTvgId`,
+  then emit it as the M3U/XMLTV `tvg-id` and serve a filtered
+  `https://epg.kanya.io/us/guide.xml.gz` (its channel ids ARE iptv-org
+  tvg-ids; coverage measured: us_pluto 222/289, us_cbsn 14/18, us_local ~0 —
+  locals have no free EPG — ca_pluto weak except CBC News Network).
+
 ## Phase 3 — Multi-source failover
 
 - [x] Source health tracking (`backend/health/health.go`, new package): a small

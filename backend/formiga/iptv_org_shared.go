@@ -29,11 +29,25 @@ func normalizeChannelId(country, name string) string {
 // (scheme+host+dir), a SourceFile (the last path segment) and its query
 // parameters — the shape live_stream_source expects so cabrito's proxy can
 // reconstruct playback requests.
+//
+// A top-level stream URL ("https://host/file.m3u8") would otherwise yield the
+// base "https://host//" (path.Dir gives "/" and the trailing separator is
+// appended again); the proxy's relative-URI resolution then preserves that
+// empty segment ("https://host//audio/...") and upstreams reject it (jmp2.uk
+// answers 414). Clean.Join collapses the duplicate separator.
 func splitStreamUrl(rawUrl string) (sourceUrl, sourceFile string, query url.Values, err error) {
 	parsed, err := url.Parse(rawUrl)
 	if err != nil {
 		return "", "", nil, err
 	}
 
-	return parsed.Scheme + "://" + parsed.Host + path.Dir(parsed.Path) + "/", path.Base(parsed.Path), parsed.Query(), nil
+	base := parsed.Scheme + "://" + parsed.Host + path.Dir(parsed.Path) + "/"
+	// Collapse the doubled separator a top-level file produces
+	// ("https://host//") so downstream relative-URI resolution doesn't
+	// preserve an empty path segment that upstreams reject. Only the part
+	// after "://" is touched — the scheme's own "//" must stay.
+	if idx := strings.Index(base, "://"); idx >= 0 {
+		base = base[:idx+3] + strings.ReplaceAll(base[idx+3:], "//", "/")
+	}
+	return base, path.Base(parsed.Path), parsed.Query(), nil
 }

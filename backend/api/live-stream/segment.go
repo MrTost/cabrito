@@ -1,9 +1,11 @@
 package live_stream
 
 import (
+	"errors"
 	"io"
 	"log"
 	"net/http"
+	"strings"
 )
 
 func (api *LiveStreamApi) Segment(w http.ResponseWriter, r *http.Request) {
@@ -68,11 +70,24 @@ func (api *LiveStreamApi) Segment(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", contentType)
 	}
 
-	// Write the response body to the client
-	_, err = io.Copy(w, resp.Body)
-	if err != nil {
-		log.Print("Error copying body to response", err)
-		http.Error(w, "Failed to write response", http.StatusInternalServerError)
+	// Write the response body to the client. A broken pipe here is the
+	// player cancelling/abandoning the fetch (seeking, switching rendition,
+	// closing) — normal during playback, not an error worth a log line, and
+	// there's no longer any point (or ability) to write an error response:
+	// the connection is gone, and calling http.Error after the partial write
+	// would just log a superfluous WriteHeader.
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		if !isClientGone(err) {
+			log.Print("Error copying body to response", err)
+		}
 		return
 	}
+}
+
+// isClientGone reports whether a copy/write error is the client disconnecting
+// (broken pipe / connection reset) rather than a server-side failure.
+func isClientGone(err error) bool {
+	return errors.Is(err, io.ErrClosedPipe) ||
+		strings.Contains(err.Error(), "broken pipe") ||
+		strings.Contains(err.Error(), "connection reset by peer")
 }

@@ -121,6 +121,16 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 		api.health.RecordSuccess(source.SourceId)
 		api.clearDownSince(source.SourceId)
 
+		// Variant/rendition URIs in the playlist are relative to the URL that
+		// SERVED it, not the one we requested: redirector hosts (jmp2.uk →
+		// Pluto's stitcher) hand back URIs that only resolve against the
+		// final host. Resolve against resp.Request.URL (post-redirect) when
+		// there was a redirect, falling back to the source URL otherwise.
+		effectiveBase := source.SourceUrl
+		if resp.Request != nil && resp.Request.URL != nil && resp.Request.URL.String() != masterUrl {
+			effectiveBase = resp.Request.URL.String()
+		}
+
 		log.Println("Is playlist master: ", playlist.IsMaster())
 
 		if playlist.IsMaster() {
@@ -144,7 +154,7 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 							continue
 						}
 
-						mediaUrl, err := getStreamInfUrl(&source, *item.URI)
+						mediaUrl, err := getStreamInfUrlFrom(&source, effectiveBase, *item.URI)
 						if err != nil {
 							log.Println("Error parsing media item uri", err)
 							continue
@@ -158,7 +168,7 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 					masterPlaylist.AppendItem(item)
 				case *m3u8.PlaylistItem:
 					// Modify the EXT-X-STREAM-INF URI
-					playlistUrl, err := getStreamInfUrl(&source, item.URI)
+					playlistUrl, err := getStreamInfUrlFrom(&source, effectiveBase, item.URI)
 					if err != nil {
 						log.Println("Error parsing playlist uri", err)
 						continue
@@ -211,7 +221,17 @@ func (api *LiveStreamApi) Master(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// getStreamInfUrl resolves a playlist's variant/rendition URI into a proxied
+// URL, resolving relative URIs against the source's stored base URL.
 func getStreamInfUrl(source *types.LiveStreamSource, playlistUri string) (string, error) {
+	return getStreamInfUrlFrom(source, source.SourceUrl, playlistUri)
+}
+
+// getStreamInfUrlFrom is getStreamInfUrl with an explicit resolution base —
+// the URL that actually SERVED the playlist (which can differ from the
+// requested one when a redirector host like jmp2.uk 302s to the real CDN),
+// so relative variant URIs resolve against the host that understands them.
+func getStreamInfUrlFrom(source *types.LiveStreamSource, baseUrl string, playlistUri string) (string, error) {
 	var uri, err = url.Parse(playlistUri)
 	if err != nil {
 		log.Println("Error parsing playlist uri", err)
@@ -221,11 +241,24 @@ func getStreamInfUrl(source *types.LiveStreamSource, playlistUri string) (string
 	sourceUrl := playlistUri
 
 	if uri.Host == "" {
-		sourceUrl, err = url.JoinPath(source.SourceUrl, playlistUri)
-		if err != nil {
-			log.Println("Error parsing joining playlist uri", err)
-			return "", err
+		// url.JoinPath percent-encodes the element's reserved characters,
+		// turning a variant URI's "?jwt=..." query into a literal "%3Fjwt=..."
+		// path segment — upstreams then reject the request (414 URI too long
+		// on Pluto's ~3KB-JWT stitcher URLs). Resolve against the base URL
+		// the standard way instead: parse both, let url.ResolveReference merge
+		// path and query properly. A base stored with a doubled separator
+		// ("https://host//", from older ingests) would otherwise resolve to
+		// "https://host//audio/..." — an empty path segment upstreams also
+		// reject — so collapse it first.
+		if idx := strings.Index(baseUrl, "://"); idx >= 0 {
+			baseUrl = baseUrl[:idx+3] + strings.ReplaceAll(baseUrl[idx+3:], "//", "/")
 		}
+		base, baseErr := url.Parse(baseUrl)
+		if baseErr != nil {
+			log.Println("Error parsing source url", baseErr)
+			return "", baseErr
+		}
+		sourceUrl = base.ResolveReference(uri).String()
 		log.Println("sourceUrl: ", sourceUrl)
 	}
 
